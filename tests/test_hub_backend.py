@@ -871,7 +871,7 @@ class HubBackendTestCase(unittest.TestCase):
         code, _ = _http_json(port, "POST", proto.API_BRAIN_START, body={"channel": "head"})
         self.assertEqual(code, 403)
 
-        # 带口令启动 Mock Live 大脑（设置 2.5s 自动休眠）
+        # 带口令启动 Mock Live 大脑（设置 3.5s 自动休眠，留足慢速 CI 虚拟机调度余量）
         code, start_res = _http_json(
             port,
             "POST",
@@ -881,7 +881,7 @@ class HubBackendTestCase(unittest.TestCase):
                 "channel": "head",
                 "fps": 2.0,
                 "roi": "0.1,0.1,0.9,0.9",
-                "max_seconds": 2.5,
+                "max_seconds": 3.5,
             },
             headers=auth_hdr,
         )
@@ -920,8 +920,8 @@ class HubBackendTestCase(unittest.TestCase):
         self.assertIn("head", full_st["overlays"])
         self.assertTrue(full_st["overlays"]["head"]["hud_note"])
 
-        # 等待 2.5s 防空烧自动休眠生效
-        for _ in range(45):
+        # 等待 3.5s 防空烧自动休眠生效
+        for _ in range(60):
             _, bst2 = _http_json(port, "GET", proto.API_BRAIN_STATUS)
             if not bst2["running"]:
                 break
@@ -1176,9 +1176,14 @@ class HubBackendTestCase(unittest.TestCase):
         )
         self.assertEqual(code, 200)
 
-        for _ in range(40):
+        for _ in range(50):
             _, st = _http_json(port, "GET", proto.API_LIVE_STATE)
-            if st["scheduler"]["estop_active"] and not st["scheduler"]["locked"]:
+            if (
+                st["scheduler"]["estop_active"]
+                and not st["scheduler"]["locked"]
+                and st["control_delta"]["estop"]
+                and (st.get("active_alert") or {}).get("level") == "estop"
+            ):
                 break
             time.sleep(0.08)
 
