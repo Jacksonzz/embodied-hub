@@ -805,7 +805,8 @@ class HubBackendTestCase(unittest.TestCase):
                 body={"provider": "gemini_live", "model": "gemini-3.8-live", "channel": "head"},
                 headers=auth_hdr,
             )
-            self.assertEqual(code, 400)
+            expected_gemini_code = 400 if st.get("sdk_installed") else 503
+            self.assertEqual(code, expected_gemini_code)
             self.assertFalse(err["api_key_configured"])
 
             code2, err2 = _http_json(
@@ -836,7 +837,7 @@ class HubBackendTestCase(unittest.TestCase):
             SimpleNamespace(
                 server_content=SimpleNamespace(
                     model_turn=None,
-                    output_transcription=SimpleNamespace(text="观察到奶缸鸟嘴偏右，正在执行安全限幅微调。"),
+                    output_transcription=SimpleNamespace(text="观察到末端目标偏右，正在执行安全限幅微调。"),
                     interrupted=False,
                     turn_complete=True,
                 ),

@@ -332,10 +332,24 @@ class TestLiveTelemetrySDK(unittest.TestCase):
         img = np.zeros((120, 160, 3), dtype=np.uint8)
         img[20:80, 30:110, 2] = 220
 
+        try:
+            import cv2 as _cv2_check  # type: ignore[import-not-found]
+            has_cv2 = _cv2_check is not None
+        except Exception:
+            has_cv2 = False
+
         jpg_cv2 = encode_jpeg(img, quality=80, max_width=80, is_bgr=True, backend="cv2")
-        self.assertIsNotNone(jpg_cv2)
-        assert jpg_cv2 is not None
-        self.assertTrue(jpg_cv2.startswith(b"\xff\xd8") and jpg_cv2.endswith(b"\xff\xd9"))
+        if has_cv2:
+            self.assertIsNotNone(jpg_cv2)
+            assert jpg_cv2 is not None
+            self.assertTrue(jpg_cv2.startswith(b"\xff\xd8") and jpg_cv2.endswith(b"\xff\xd9"))
+        else:
+            self.assertIsNone(jpg_cv2)
+
+        jpg_auto = encode_jpeg(img, quality=80, max_width=80, is_bgr=True, backend="auto")
+        self.assertIsNotNone(jpg_auto)
+        assert jpg_auto is not None
+        self.assertTrue(jpg_auto.startswith(b"\xff\xd8") and jpg_auto.endswith(b"\xff\xd9"))
 
         jpg_pil = encode_jpeg(img, quality=80, max_width=80, is_bgr=True, backend="pil")
         self.assertIsNotNone(jpg_pil)
