@@ -1,0 +1,69 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "embodied-hub"
+version = "0.1.0"
+description = "Zero-dependency mission control cockpit, non-blocking telemetry SDK, multi-modal AI supervisor (OpenAI / Gemini / local vLLM), and transparent VLA policy tap for embodied AI and robotics."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+  { name = "Embodied Hub Contributors" },
+]
+keywords = [
+  "robotics",
+  "embodied-ai",
+  "vla",
+  "telemetry",
+  "cockpit",
+  "mujoco",
+  "lerobot",
+  "openpi",
+  "openai",
+  "safety",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: Apache Software License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Scientific/Engineering :: Robotics",
+]
+# Core runtime requires zero third-party packages (Python stdlib only).
+dependencies = []
+
+[project.optional-dependencies]
+vision = ["pillow>=10.0.0"]
+gemini = ["google-genai>=1.0.0"]
+all = ["pillow>=10.0.0", "google-genai>=1.0.0"]
+dev = ["pytest>=8.0.0", "pillow>=10.0.0"]
+
+[project.scripts]
+embodied-hub = "embodied_hub.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/your-org/embodied-hub"
+Documentation = "https://github.com/your-org/embodied-hub#readme"
+Issues = "https://github.com/your-org/embodied-hub/issues"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+embodied_hub = ["skills.json", "static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

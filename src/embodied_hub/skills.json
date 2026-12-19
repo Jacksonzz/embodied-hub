@@ -1,0 +1,184 @@
+{
+  "version": "1.0",
+  "description": "Embodied Hub declarative skill registry. Add any robotics simulation, telemetry, diagnostic, or hardware task here without modifying backend or frontend core code.",
+  "skills": [
+    {
+      "id": "demo_bimanual_sim",
+      "name": "Bimanual Manipulation Sim (Zero-Hardware Demo)",
+      "category": "simulation",
+      "badge": "Zero-Hardware",
+      "risk_level": "safe",
+      "description": "Run a self-contained 3-camera (head + left_wrist + right_wrist) manipulation demo with live metrics, HUD overlays, and real-time closed-loop control_delta nudging. Requires no physical robot.",
+      "enabled": true,
+      "requires_real_hardware": false,
+      "preflight_required": false,
+      "cwd": ".",
+      "required_files": [],
+      "command_template": [
+        "{python}",
+        "-B",
+        "-X",
+        "utf8",
+        "-m",
+        "embodied_hub.demo_sim",
+        "--monitor-url",
+        "{monitor_url}"
+      ],
+      "env": {},
+      "params": [
+        {
+          "name": "pattern",
+          "label": "Trajectory Mode",
+          "type": "select",
+          "default": "figure8",
+          "options": [
+            { "value": "figure8", "label": "Precision Curve (figure8)" },
+            { "value": "circle", "label": "Concentric Orbit (circle)" },
+            { "value": "pick_place", "label": "Pick & Place (pick_place)" }
+          ],
+          "cli_flag": "--pattern"
+        },
+        {
+          "name": "inject_fault",
+          "label": "Inject Fault Scenario (Gripper Jam Alert + Snapshot)",
+          "type": "boolean",
+          "default": false,
+          "cli_flag": "--inject-fault"
+        },
+        {
+          "name": "fps",
+          "label": "Stream FPS",
+          "type": "number",
+          "default": 8,
+          "min": 1,
+          "max": 30,
+          "step": 1,
+          "cli_flag": "--fps"
+        },
+        {
+          "name": "duration",
+          "label": "Duration (seconds)",
+          "type": "integer",
+          "default": 60,
+          "min": 5,
+          "max": 300,
+          "step": 5,
+          "cli_flag": "--duration"
+        }
+      ]
+    },
+    {
+      "id": "demo_fault_drill",
+      "name": "Safety Fault Drill (Gripper Jam + Diagnostic Snapshot)",
+      "category": "simulation",
+      "badge": "Safety Drill",
+      "risk_level": "safe",
+      "description": "Triggers a simulated gripper release jam mid-execution to demonstrate real-time HUD warnings, diagnostic snapshot capture, blackbox recording, and E-STOP responsiveness.",
+      "enabled": true,
+      "requires_real_hardware": false,
+      "preflight_required": false,
+      "cwd": ".",
+      "required_files": [],
+      "command_template": [
+        "{python}",
+        "-B",
+        "-X",
+        "utf8",
+        "-m",
+        "embodied_hub.demo_sim",
+        "--monitor-url",
+        "{monitor_url}",
+        "--inject-fault"
+      ],
+      "env": {},
+      "params": [
+        {
+          "name": "fps",
+          "label": "Stream FPS",
+          "type": "number",
+          "default": 8,
+          "min": 1,
+          "max": 20,
+          "step": 1,
+          "cli_flag": "--fps"
+        },
+        {
+          "name": "duration",
+          "label": "Duration (seconds)",
+          "type": "integer",
+          "default": 35,
+          "min": 10,
+          "max": 180,
+          "step": 5,
+          "cli_flag": "--duration"
+        }
+      ]
+    },
+    {
+      "id": "offline_self_check",
+      "name": "Hub Protocol & Safety Self-Check (Read-Only)",
+      "category": "diagnostics",
+      "badge": "Read-Only",
+      "risk_level": "readonly",
+      "description": "Runs an offline diagnostic verifying protocol contracts, safety guardrails, and telemetry encoding without touching any robot hardware.",
+      "enabled": true,
+      "requires_real_hardware": false,
+      "preflight_required": false,
+      "cwd": ".",
+      "required_files": [],
+      "command_template": [
+        "{python}",
+        "-B",
+        "-X",
+        "utf8",
+        "-m",
+        "embodied_hub.cli",
+        "check",
+        "--offline"
+      ],
+      "env": {},
+      "params": []
+    },
+    {
+      "id": "real_robot_template",
+      "name": "Real Robot Execution Template (Locked by Default)",
+      "category": "hardware",
+      "badge": "Hardware Lock",
+      "risk_level": "hardware",
+      "description": "Reference template demonstrating Embodied Hub's hardware safety lock. Disabled by default; requires enabling in skills.json, launching with --allow-real-hardware, and passing preflight confirmation.",
+      "enabled": false,
+      "requires_real_hardware": true,
+      "preflight_required": true,
+      "disabled_reason": "Locked by default for physical safety. Customize command_template for your robot, set enabled=true, and launch with --allow-real-hardware.",
+      "cwd": ".",
+      "required_files": [],
+      "command_template": [
+        "{python}",
+        "-B",
+        "-X",
+        "utf8",
+        "-m",
+        "embodied_hub.demo_sim",
+        "--monitor-url",
+        "{monitor_url}"
+      ],
+      "env": {},
+      "params": [
+        {
+          "name": "run_mode",
+          "label": "Execution Mode",
+          "type": "select",
+          "default": "dry-run",
+          "options": [
+            { "value": "dry-run", "label": "Dry-Run Preflight (dry-run)" },
+            { "value": "execute", "label": "Live Execution (execute)" }
+          ],
+          "mode_flag_map": {
+            "dry-run": "--dry-run",
+            "execute": "--execute"
+          }
+        }
+      ]
+    }
+  ]
+}

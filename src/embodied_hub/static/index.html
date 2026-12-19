@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" data-mode="debug">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Embodied Hub · 具身智能远程指挥舱</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='7' fill='%230c1320' stroke='%2322d3ee' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='5' fill='none' stroke='%2322d3ee' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2' fill='%2310b981'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部紧致指挥条 (48px) -->
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-emblem" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="20" height="20" fill="none">
+              <rect x="2.5" y="2.5" width="27" height="27" rx="7.5" stroke="currentColor" stroke-width="1.9" opacity="0.92"/>
+              <path d="M9.5 16h13M16 9.5v13" stroke="currentColor" stroke-width="1.4" opacity="0.28"/>
+              <circle cx="16" cy="16" r="4.8" stroke="currentColor" stroke-width="1.9"/>
+              <circle cx="16" cy="16" r="2" fill="currentColor"/>
+              <path d="M6.5 9.5V6.5h3M22.5 6.5h3v3M25.5 22.5v3h-3M9.5 25.5h-3v-3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <div class="brand-title-row">
+            <h1 class="brand-title">Embodied Hub 远程指挥舱</h1>
+            <span class="brand-badge" id="hub-mode-badge">HUB</span>
+          </div>
+        </div>
+
+        <div class="link-pill" id="link-pill" data-state="connecting" title="与中控后端的实时连接状态">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span class="link-text" id="link-text">连接中</span>
+          <span class="link-meta tabular" id="link-meta">--</span>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="主视图切换">
+        <button type="button" class="nav-tab is-active" data-view="live" role="tab" aria-selected="true">
+          <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="3.5" width="15" height="10.5" rx="2"/><path d="M7 17h6M10 14v3"/><circle cx="10" cy="8.75" r="2.2"/></svg>
+          <span>实时指挥舱</span>
+        </button>
+        <button type="button" class="nav-tab" data-view="blackbox" role="tab" aria-selected="false">
+          <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3.5 5.5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9Z"/><path d="M7 12.5 9.5 9.5 11.8 11.2 14 7.5"/></svg>
+          <span>黑匣子复盘</span>
+        </button>
+        <button type="button" class="nav-tab" data-view="arena" role="tab" aria-selected="false">
+          <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3.5 15.5V4.5M3.5 15.5h13M6.5 12l2.8-3.5 2.7 2.2 3.5-4.7"/></svg>
+          <span>历史擂台</span>
+        </button>
+        <button type="button" class="nav-tab" data-view="logs" role="tab" aria-selected="false">
+          <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 3.5h7l3 3v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z"/><path d="M7.5 9.5h5M7.5 12.5h5M7.5 15h3"/></svg>
+          <span>日志体检</span>
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="segmented-switch" role="group" aria-label="视图模式切换">
+          <button type="button" class="seg-btn is-active" id="btn-mode-debug" data-set-mode="debug" title="一屏专业驾驶舱：多路视频 + 指标 + AI 语音与技能侧栏">调试模式</button>
+          <button type="button" class="seg-btn" id="btn-mode-present" data-set-mode="present" title="电影级大屏展示：放大多路画面、诊断大图、大字步骤轨与核心指标">大屏展示</button>
+        </div>
+
+        <button type="button" class="icon-pill-btn" id="btn-theme-toggle" title="切换深空暗黑 / 实验室浅色主题">
+          <span class="theme-icon" id="theme-icon" aria-hidden="true"></span>
+          <span id="theme-label">深空暗黑</span>
+        </button>
+
+        <button type="button" class="lock-pill debug-only" id="btn-lock-status" data-locked="true" title="点击解锁操控模式或切回观摩只读">
+          <span class="lock-icon" id="lock-icon" aria-hidden="true"></span>
+          <span id="lock-label">观摩只读</span>
+        </button>
+
+        <button type="button" class="estop-btn" id="btn-estop" title="最高优先级紧急停止（立即中止全部任务与 Live 视觉大脑）">
+          <span class="estop-dot" aria-hidden="true"></span>
+          <span>紧急停止 E-STOP</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 全局急停告警横幅 -->
+    <div class="estop-banner" id="estop-banner" hidden role="alert">
+      <div class="estop-banner-inner">
+        <div class="estop-banner-left">
+          <span class="estop-banner-tag">E-STOP 已触发</span>
+          <strong id="estop-banner-title">已执行最高优先级紧急停止</strong>
+          <span class="estop-banner-reason" id="estop-banner-reason">全部受控子进程与实时视觉监督已中止</span>
+        </div>
+        <div class="estop-banner-right">
+          <span class="tabular estop-banner-time" id="estop-banner-time"></span>
+          <button type="button" class="btn-ghost-light" id="btn-dismiss-estop">收起提示</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 主工作区：严格填满剩余视口高度，实时指挥舱零纵向滚动 -->
+    <main class="workspace">
+      <!-- ==================== 视图 1：实时指挥舱（100vh 零滚动驾驶舱） ==================== -->
+      <section class="view-section view-live is-active" id="view-live" data-view-panel="live">
+        <!-- 汇报大屏专属顶部大字任务与步骤总轨 -->
+        <section class="present-top-strip present-only" id="present-top-strip">
+          <div class="present-strip-head">
+            <div class="mission-identity">
+              <span class="mission-status-pill" id="present-status-pill" data-level="idle">待机中</span>
+              <h2 class="mission-title" id="present-mission-title">等待任务会话接入</h2>
+              <span class="mission-source-chip" id="present-source-chip">无信号源</span>
+              <span class="mission-session-id tabular" id="present-session-id">SESSION —</span>
+            </div>
+            <div class="mission-stats">
+              <div class="mini-stat"><span class="mini-stat-label">活跃通道</span><strong class="mini-stat-val tabular" id="present-stat-channels">0</strong></div>
+              <div class="mini-stat"><span class="mini-stat-label">步骤进度</span><strong class="mini-stat-val tabular" id="present-stat-steps">0 / 0</strong></div>
+              <div class="mini-stat"><span class="mini-stat-label">诊断快照</span><strong class="mini-stat-val tabular" id="present-stat-snapshots">0</strong></div>
+              <div class="mini-stat"><span class="mini-stat-label">系统时钟</span><strong class="mini-stat-val tabular" id="present-stat-clock">--:--:--</strong></div>
+            </div>
+          </div>
+          <div class="present-step-rail" id="present-step-rail"></div>
+        </section>
+
+        <!-- 驾驶舱主骨架：左 66% 视觉与状态主区 + 右 34% 常驻指挥侧栏 -->
+        <div class="cockpit-deck" id="cockpit-deck">
+          <!-- 左主区（严格 Flex 纵向填满 100%，不滚屏） -->
+          <div class="deck-main">
+            <!-- 上部（~66% 高度）：多路实时视频墙 + 本机摄像头第 4 视角控制 -->
+            <section class="panel video-wall-panel">
+              <div class="panel-header video-wall-header">
+                <div class="panel-title-group">
+                  <span class="mission-status-pill debug-only" id="mission-status-pill" data-level="idle">待机中</span>
+                  <h2 class="video-mission-title debug-only" id="mission-title">等待任务会话接入</h2>
+                  <span class="mission-source-chip debug-only" id="mission-source-chip">无信号源</span>
+                  <span class="panel-kicker present-only">LIVE TELEMETRY STREAM</span>
+                  <h3 class="panel-title present-only">多路实时视觉画面</h3>
+                  <span class="chip-count tabular" id="video-channel-count">0 路在线</span>
+                  <span class="mission-clock tabular debug-only" id="stat-clock">--:--:--</span>
+                </div>
+
+                <div class="panel-actions video-wall-tools">
+                  <!-- 本机摄像头第 4 视角控制（默认关闭，支持内置与外接 USB 选择） -->
+                  <div class="webcam-control debug-only" id="webcam-control">
+                    <select id="webcam-device-select" class="webcam-select" title="选择本机内置或外接 USB 摄像头" aria-label="选择本机摄像头">
+                      <option value="">📷 默认本机摄像头</option>
+                    </select>
+                    <button type="button" class="btn-subtle btn-xs" id="btn-webcam-toggle" data-active="false" title="将本机摄像头以 5fps 推入第 4 路视角 pc_webcam">开启本机摄像头</button>
+                  </div>
+                  <button type="button" class="btn-subtle btn-xs" id="btn-toggle-hud" data-active="true" title="开关高精度归一化 Canvas HUD 标注">HUD: 开</button>
+                  <button type="button" class="btn-subtle btn-xs" id="btn-reset-focus" hidden title="恢复多路分屏视图">退出聚焦</button>
+                </div>
+              </div>
+
+              <div class="video-wall-stage" id="video-wall-stage">
+                <!-- 无推流雷达待机引导页 -->
+                <div class="radar-standby" id="radar-standby">
+                  <div class="radar-visual" aria-hidden="true">
+                    <svg viewBox="0 0 220 220" width="150" height="150" class="radar-svg">
+                      <defs>
+                        <radialGradient id="radarSweepGrad" cx="50%" cy="50%" r="50%">
+                          <stop offset="0%" stop-color="var(--accent-cyan)" stop-opacity="0.3"/>
+                          <stop offset="100%" stop-color="var(--accent-cyan)" stop-opacity="0"/>
+                        </radialGradient>
+                      </defs>
+                      <circle cx="110" cy="110" r="96" class="radar-ring"/>
+                      <circle cx="110" cy="110" r="66" class="radar-ring"/>
+                      <circle cx="110" cy="110" r="36" class="radar-ring"/>
+                      <line x1="14" y1="110" x2="206" y2="110" class="radar-axis"/>
+                      <line x1="110" y1="14" x2="110" y2="206" class="radar-axis"/>
+                      <g class="radar-sweep">
+                        <path d="M110 110 L110 14 A96 96 0 0 1 193 62 Z" fill="url(#radarSweepGrad)"/>
+                        <line x1="110" y1="110" x2="110" y2="14" stroke="var(--accent-cyan)" stroke-width="1.8" opacity="0.85"/>
+                      </g>
+                      <circle cx="110" cy="110" r="4" fill="var(--accent-cyan)"/>
+                    </svg>
+                  </div>
+                  <div class="radar-copy">
+                    <span class="radar-kicker">STANDBY · 等待多路视频信号</span>
+                    <h4 class="radar-heading">当前暂无活跃视频推流</h4>
+                    <p class="radar-desc">接入 1~4 路 <code>/api/live/frame</code> 信号后自动适配分屏与 Canvas HUD；也可在右侧切换「技能控制」解锁启动三路演练流，或在上方开启本机摄像头作为桌面视角。</p>
+                    <div class="radar-actions debug-only">
+                      <button type="button" class="btn-primary btn-xs" id="btn-standby-unlock">解锁并启动技能演练</button>
+                      <button type="button" class="btn-subtle btn-xs" id="btn-standby-blackbox">查看黑匣子复盘</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 自适应多路视频宫格（1路全屏 / 2路并排 / 3路1大+2小 / 4路2×2） -->
+                <div class="video-grid" id="video-grid" data-count="0" hidden></div>
+              </div>
+            </section>
+
+            <!-- 中部单行紧致条：横向步骤进度胶囊轨 + 紧凑浮现故障案情条 -->
+            <section class="panel step-rail-panel debug-only" id="step-rail-panel">
+              <div class="step-rail-bar">
+                <div class="step-rail-meta">
+                  <span class="step-rail-label" id="steps-panel-title">任务进度</span>
+                  <span class="chip-count tabular" id="steps-progress-chip">0 / 0</span>
+                </div>
+                <div class="step-rail-track" id="step-rail-track">
+                  <span class="step-rail-empty">实时任务脉搏待机中 · 接入步骤或事件后自动呈现</span>
+                </div>
+              </div>
+
+              <!-- 紧凑醒目的大白话故障案情提示条（仅 warn / error / estop 自动浮现） -->
+              <div class="fault-strip" id="fault-dossier" hidden aria-live="polite">
+                <span class="fault-badge" id="fault-badge">告警</span>
+                <div class="fault-strip-copy">
+                  <strong id="fault-title">异常提示</strong>
+                  <span class="fault-strip-sep">·</span>
+                  <span id="fault-reason">—</span>
+                  <span class="fault-strip-hint" id="fault-hint"></span>
+                </div>
+                <button type="button" class="btn-subtle btn-xs fault-snap-trigger" id="btn-fault-snapshot" hidden>查看定格图</button>
+                <span class="fault-time tabular" id="fault-time"></span>
+                <button type="button" class="fault-close-inline" id="btn-fault-dismiss" title="暂时收起">×</button>
+              </div>
+            </section>
+
+            <!-- 下部单行紧致条：6 列紧凑动态遥测指标卡（大数字 + 阈值 + Sparkline） -->
+            <section class="panel metrics-panel">
+              <div class="metrics-strip-head present-only">
+                <div class="panel-title-group">
+                  <span class="panel-kicker">DYNAMIC TELEMETRY METRICS</span>
+                  <h3 class="panel-title">实时遥测指标</h3>
+                  <span class="chip-count tabular" id="present-metrics-count">0 项</span>
+                </div>
+                <span class="panel-hint">实时趋势折线与阈值状态</span>
+              </div>
+              <div class="metrics-grid" id="metrics-grid">
+                <div class="empty-inline">等待实时指标上报（metric 事件接入后自动生成带阈值的迷你趋势卡片）</div>
+              </div>
+            </section>
+          </div>
+
+          <!-- 右侧 34% 固定常驻指挥侧栏（永远与左边视频同屏，内部局部滚动） -->
+          <aside class="panel deck-rail" id="deck-rail">
+            <!-- 汇报大屏模式下的大号诊断快照展区（替代调试侧栏 Tab） -->
+            <div class="present-diag-shell present-only" id="present-diag-shell">
+              <div class="panel-header">
+                <div class="panel-title-group">
+                  <span class="panel-kicker">DIAGNOSTIC CAPTURE</span>
+                  <h3 class="panel-title">视觉诊断快照</h3>
+                  <span class="chip-count tabular" id="present-snap-count">0 张</span>
+                </div>
+                <button type="button" class="btn-subtle btn-xs" id="btn-present-lightbox" disabled>灯箱放大</button>
+              </div>
+              <div class="present-diag-body">
+                <div class="snapshot-empty" id="present-snap-empty">
+                  <span>暂无诊断定格快照</span>
+                  <small>关键识别框图与故障抓拍会自动弹出</small>
+                </div>
+                <div class="present-snap-hero" id="present-snap-hero" hidden>
+                  <button type="button" class="snapshot-hero-btn" id="present-snap-btn" title="点击灯箱放大">
+                    <img id="present-snap-img" alt="最新视觉诊断快照">
+                    <span class="snapshot-sev-badge" id="present-snap-sev">INFO</span>
+                    <span class="snapshot-zoom-hint">点击放大</span>
+                  </button>
+                  <div class="snapshot-caption-bar">
+                    <div class="snapshot-caption-text">
+                      <strong id="present-snap-tag">—</strong>
+                      <span id="present-snap-caption">—</span>
+                    </div>
+                    <span class="snapshot-hero-time tabular" id="present-snap-time"></span>
+                  </div>
+                </div>
+                <div class="present-brain-banner" id="present-brain-banner" hidden>
+                  <div class="present-brain-head">
+                    <span class="brain-live-dot"></span>
+                    <strong>AI 视觉语音大脑实时播报</strong>
+                    <span class="present-brain-model tabular" id="present-brain-model"></span>
+                  </div>
+                  <p class="present-brain-text" id="present-brain-text">等待实时解说…</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- 调试模式常驻侧栏：极简运行任务状态条 + 2 枚分段胶囊 Tab（技能与大脑同屏合一） -->
+            <div class="rail-debug-shell debug-only">
+              <!-- 全局运行中任务极简条（切任意 Tab 均可一键停止） -->
+              <div class="running-job-bar" id="running-job-bar" hidden>
+                <div class="running-job-info">
+                  <span class="pulse-dot is-cyan"></span>
+                  <div class="running-job-text">
+                    <strong id="running-job-name">任务执行中</strong>
+                    <span class="running-job-meta tabular" id="running-job-meta">互斥锁生效</span>
+                  </div>
+                </div>
+                <button type="button" class="btn-warn btn-xs" id="btn-stop-job">优雅停止</button>
+              </div>
+
+              <!-- 顶部 2 枚醒目分段胶囊 Tab -->
+              <div class="rail-tabs" role="tablist" aria-label="右侧指挥面板切换">
+                <button type="button" class="rail-tab is-active" data-rail-tab="command" role="tab" aria-selected="true">
+                  <span class="rail-tab-icon" aria-hidden="true">⚡</span>
+                  <span>技能 &amp; AI 大脑</span>
+                  <span class="rail-tab-pulse" id="rail-badge-skills" hidden>运行</span>
+                  <span class="rail-tab-dot" id="rail-badge-brain" hidden title="AI 大脑实时监督中"></span>
+                </button>
+                <button type="button" class="rail-tab" data-rail-tab="snapshots" role="tab" aria-selected="false">
+                  <span class="rail-tab-icon" aria-hidden="true">📸</span>
+                  <span>诊断快照 &amp; 事件</span>
+                  <span class="rail-tab-count tabular" id="rail-badge-snaps">0</span>
+                </button>
+              </div>
+
+              <!-- 侧栏面板 1（默认首屏激活）：上区技能调度 + 下区紧凑 AI 视觉语音大脑 & 闭环微调同屏合一 -->
+              <div class="rail-pane is-active rail-pane-command" id="rail-pane-command" data-rail-pane="command">
+                <!-- 上半区：泛化技能控制台（自适应剩余高度，内部滚动） -->
+                <section class="skills-zone" aria-label="泛化技能控制台">
+                  <div class="rail-pane-toolbar">
+                    <span class="panel-hint">⚡ 技能调度 · 4 把安全锁守护</span>
+                    <button type="button" class="btn-subtle btn-xs" id="btn-refresh-skills">刷新</button>
+                  </div>
+
+                  <div class="readonly-banner" id="skills-readonly-banner">
+                    <div class="readonly-banner-text">
+                      <strong>观摩只读模式</strong>
+                      <span>解锁口令后即可调度技能、推摄像头与语音指挥。</span>
+                    </div>
+                    <button type="button" class="btn-primary btn-xs" id="btn-skills-unlock">口令解锁</button>
+                  </div>
+
+                  <div class="skills-list" id="skills-list">
+                    <div class="empty-inline">正在加载技能注册表…</div>
+                  </div>
+                </section>
+
+                <!-- 下半区：紧凑 AI 视觉语音大脑 + 实时闭环微调座舱（常驻同屏，可一键展开/收起对话流） -->
+                <section class="brain-dock" id="brain-dock" aria-label="AI 视觉语音大脑与实时闭环微调">
+                  <div class="brain-top-controls">
+                    <div class="brain-dock-head">
+                      <div class="brain-dock-title">
+                        <span class="brain-dock-icon" aria-hidden="true">🤖</span>
+                        <strong>AI 监督大脑</strong>
+                        <span class="brain-status-pill" id="brain-status-pill" data-state="idle">待机</span>
+                        <span class="brain-latency tabular" id="brain-latency">延迟 —</span>
+                      </div>
+                      <div class="brain-dock-btns">
+                        <button type="button" class="btn-indigo btn-xs" id="btn-brain-start">启动监督</button>
+                        <button type="button" class="btn-subtle btn-xs" id="btn-brain-stop" disabled>停</button>
+                        <button type="button" class="btn-subtle btn-xs brain-expand-btn" id="btn-brain-expand" aria-expanded="false" title="展开/收起对话字幕区">⤢</button>
+                      </div>
+                    </div>
+
+                    <div class="brain-config-row">
+                      <label class="field-inline" title="选择 OpenAI、Gemini Live 或本地 vLLM/Ollama 引擎">
+                        <span>引擎</span>
+                        <select id="brain-provider-select" aria-label="大脑引擎">
+                          <option value="openai">OpenAI</option>
+                          <option value="gemini_live">Gemini Live</option>
+                          <option value="local_openai">本地 OpenAI</option>
+                          <option value="local_streaming">本地流式盯屏</option>
+                          <option value="auto">自动择优</option>
+                        </select>
+                      </label>
+                      <label class="field-inline">
+                        <span>模型</span>
+                        <select id="brain-model-select" aria-label="视觉模型">
+                          <option value="gpt-4o-mini">gpt-4o-mini</option>
+                          <option value="gpt-4o">gpt-4o</option>
+                          <option value="gpt-4.1-mini">gpt-4.1-mini</option>
+                          <option value="gpt-4.1">gpt-4.1</option>
+                        </select>
+                      </label>
+                      <label class="field-inline">
+                        <span>视角</span>
+                        <select id="brain-channel-select" aria-label="监督视角">
+                          <option value="head">head</option>
+                        </select>
+                      </label>
+                      <button type="button" class="btn-subtle btn-xs brain-cfg-btn" id="btn-brain-provider-cfg" data-configured="false" title="配置 OpenAI / 本地 VLM 与 ASR 端点">⚙</button>
+                    </div>
+
+                    <!-- 双向实时语音条（16kHz 上行麦克风 + 24kHz 下行扬声器） -->
+                    <div class="voice-deck">
+                      <div class="voice-deck-left">
+                        <button type="button" class="voice-btn" id="btn-mic-toggle" data-active="false" disabled title="开启/关闭 16kHz 连续语音对话（需先解锁并启动监督）">
+                          <span class="voice-mic-dot" aria-hidden="true"></span>
+                          <span id="mic-toggle-label">🎙 持续对话</span>
+                        </button>
+                        <button type="button" class="voice-btn voice-ptt-btn" id="btn-mic-ptt" data-active="false" disabled title="按住说话，松手自动结束本轮语音触发响应">
+                          <span>按住说话</span>
+                        </button>
+                      </div>
+                      <div class="voice-deck-right">
+                        <span class="voice-meter" id="voice-meter" title="麦克风采集音量">
+                          <span class="voice-meter-fill" id="voice-meter-fill"></span>
+                        </span>
+                        <button type="button" class="speaker-btn" id="btn-speaker-toggle" data-active="true" title="开关 AI 实时语音播报（24kHz PCM 队列播放）">
+                          <span id="speaker-label">🔊 扬声器开</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div class="brain-key-notice" id="brain-key-notice" hidden>
+                      未检测到 <code>OPENAI_API_KEY</code> 或 <code>GEMINI_API_KEY</code>：可点 <code>⚙</code> 连接本地 Ollama/vLLM 端点，或在启动终端设置 API Key。
+                    </div>
+                  </div>
+
+                  <!-- 紧凑实时双边字幕与护栏回显流（默认紧凑吸底，点 ⤢ 可展开） -->
+                  <div class="brain-feed" id="brain-feed">
+                    <div class="empty-inline">
+                      启动 AI 大脑后直接开麦或下方输入指令；实时播报与护栏放行记录将在此滚动。
+                    </div>
+                  </div>
+
+                  <!-- 实时闭环微调条（与仿真器/机器人及 AI 大脑双向联动） -->
+                  <div class="delta-dock" id="delta-dock" data-active="false">
+                    <div class="delta-readout-row">
+                      <div class="delta-chips tabular">
+                        <span class="delta-chip" id="delta-dx" data-nonzero="false">ΔX 0.0mm</span>
+                        <span class="delta-chip" id="delta-dy" data-nonzero="false">ΔY 0.0mm</span>
+                        <span class="delta-chip" id="delta-dz" data-nonzero="false">ΔZ 0.0mm</span>
+                        <span class="delta-chip" id="delta-deg" data-nonzero="false">Δ倾角 0.0°</span>
+                        <span class="delta-phase-pill" id="delta-phase" hidden></span>
+                      </div>
+                      <div class="delta-meta-right">
+                        <span class="delta-src-badge" id="delta-source" hidden></span>
+                        <button type="button" class="delta-reset-btn" id="btn-delta-reset" disabled title="将所有实时微调偏置一键归零">归零</button>
+                      </div>
+                    </div>
+                    <div class="delta-btn-row" role="group" aria-label="末端实时微调快捷指令">
+                      <button type="button" class="delta-nudge-btn" data-nudge="left" disabled title="末端向左微调 +5mm (dy=+5)">←左5</button>
+                      <button type="button" class="delta-nudge-btn" data-nudge="right" disabled title="末端向右微调 -5mm (dy=-5)">→右5</button>
+                      <button type="button" class="delta-nudge-btn" data-nudge="down" disabled title="末端压低 -5mm (dz=-5)">↓低5</button>
+                      <button type="button" class="delta-nudge-btn" data-nudge="up" disabled title="末端抬高 +5mm (dz=+5)">↑高5</button>
+                      <button type="button" class="delta-nudge-btn" data-nudge="tilt" disabled title="末端倾角微调 -3° (delta_deg=-3)">倾-3°</button>
+                      <button type="button" class="delta-nudge-btn is-accent" data-nudge="fast_cut" disabled title="触发快切收尾阶段 (phase_override=fast_cut)">快切收尾</button>
+                    </div>
+                  </div>
+
+                  <!-- 底部固定文字指令与红色打断栏 -->
+                  <form class="brain-cmd-form" id="brain-cmd-form">
+                    <input type="text" id="brain-cmd-input" placeholder="输入中文实时引导指令（回车发送）…" autocomplete="off">
+                    <button type="submit" class="btn-primary btn-xs" id="btn-brain-send">发送</button>
+                    <button type="button" class="btn-danger-outline btn-xs" id="btn-brain-interrupt" title="毫秒级清空 AI 播报音频并打断当前回合">喊停</button>
+                  </form>
+                </section>
+              </div>
+
+              <!-- 侧栏面板 2：视觉诊断快照画廊 + 实时事件脉络 -->
+              <div class="rail-pane" id="rail-pane-snapshots" data-rail-pane="snapshots">
+                <div class="rail-pane-toolbar">
+                  <span class="panel-hint" id="snapshot-count">0 张诊断快照</span>
+                  <button type="button" class="btn-subtle btn-xs" id="btn-open-latest-lightbox" disabled>灯箱放大</button>
+                </div>
+
+                <div class="rail-scroll-body">
+                  <div class="snapshot-stage" id="snapshot-stage">
+                    <div class="snapshot-empty" id="snapshot-empty">
+                      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.5"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="12" cy="12" r="3.2"/><path d="M7.5 5 9 3h6l1.5 2"/></svg>
+                      <span>暂无诊断定格快照</span>
+                      <small>关键识别框图与故障抓拍会自动弹出</small>
+                    </div>
+                    <div class="snapshot-hero-wrap" id="snapshot-hero-wrap" hidden>
+                      <button type="button" class="snapshot-hero-btn" id="snapshot-hero-btn" title="点击灯箱放大查看">
+                        <img id="snapshot-hero-img" alt="最新视觉诊断快照">
+                        <span class="snapshot-sev-badge" id="snapshot-hero-sev">INFO</span>
+                        <span class="snapshot-zoom-hint">点击放大</span>
+                      </button>
+                      <div class="snapshot-caption-bar">
+                        <div class="snapshot-caption-text">
+                          <strong id="snapshot-hero-tag">—</strong>
+                          <span id="snapshot-hero-caption">—</span>
+                        </div>
+                        <span class="snapshot-hero-time tabular" id="snapshot-hero-time"></span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="snapshot-strip" id="snapshot-strip" hidden></div>
+
+                  <div class="rail-sub-section">
+                    <div class="rail-sub-head">
+                      <strong>实时事件脉络</strong>
+                      <div class="event-filter-group">
+                        <button type="button" class="filter-chip is-active" data-event-filter="all">全部</button>
+                        <button type="button" class="filter-chip" data-event-filter="alerts">告警</button>
+                      </div>
+                    </div>
+                    <div class="events-feed" id="events-feed">
+                      <div class="empty-inline">暂无实时事件记录</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 2：黑匣子复盘 ==================== -->
+      <section class="view-section view-scroll" id="view-blackbox" data-view-panel="blackbox">
+        <div class="subview-header">
+          <div>
+            <span class="panel-kicker">BLACKBOX ARCHIVE REPLAY</span>
+            <h2 class="subview-title">黑匣子历史复盘</h2>
+          </div>
+          <div class="subview-actions">
+            <input type="search" class="search-input" id="blackbox-search" placeholder="搜索任务名 / 会话 ID / 信号源…">
+            <button type="button" class="btn-subtle btn-sm" id="btn-refresh-blackbox">刷新档案</button>
+          </div>
+        </div>
+
+        <div class="blackbox-layout">
+          <aside class="panel blackbox-list-panel">
+            <div class="panel-header">
+              <h3 class="panel-title">归档会话</h3>
+              <span class="chip-count tabular" id="blackbox-session-count">0 条</span>
+            </div>
+            <div class="blackbox-session-list" id="blackbox-session-list">
+              <div class="empty-inline">正在加载黑匣子档案…</div>
+            </div>
+          </aside>
+
+          <div class="blackbox-detail-col" id="blackbox-detail-col">
+            <div class="panel blackbox-empty-card" id="blackbox-empty-card">
+              <div class="empty-block">
+                <strong>请选择左侧任意黑匣子会话</strong>
+                <span>可完整回溯当时的步骤进度、指标趋势曲线、诊断抓拍图与异常告警记录</span>
+              </div>
+            </div>
+
+            <div class="blackbox-detail-content" id="blackbox-detail-content" hidden>
+              <section class="panel bb-summary-card">
+                <div class="bb-summary-head">
+                  <div>
+                    <span class="panel-kicker tabular" id="bb-detail-id">—</span>
+                    <h3 class="bb-detail-title" id="bb-detail-title">—</h3>
+                  </div>
+                  <div class="bb-summary-pills" id="bb-summary-pills"></div>
+                </div>
+                <div class="bb-steps-bar" id="bb-steps-bar"></div>
+              </section>
+
+              <section class="panel bb-charts-panel">
+                <div class="panel-header">
+                  <div class="panel-title-group">
+                    <span class="panel-kicker">METRIC TRAJECTORIES</span>
+                    <h3 class="panel-title">历史指标曲线</h3>
+                  </div>
+                  <select id="bb-metric-select" class="compact-select"></select>
+                </div>
+                <div class="bb-chart-canvas-wrap" id="bb-chart-wrap"></div>
+              </section>
+
+              <div class="bb-bottom-grid">
+                <section class="panel">
+                  <div class="panel-header">
+                    <h3 class="panel-title">诊断抓拍归档</h3>
+                    <span class="chip-count tabular" id="bb-snap-count">0 张</span>
+                  </div>
+                  <div class="bb-snap-grid" id="bb-snap-grid"></div>
+                </section>
+
+                <section class="panel">
+                  <div class="panel-header">
+                    <h3 class="panel-title">黑匣子事件时间线</h3>
+                    <span class="chip-count tabular" id="bb-evt-count">0 条</span>
+                  </div>
+                  <div class="bb-events-list" id="bb-events-list"></div>
+                </section>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 3：历史擂台 ==================== -->
+      <section class="view-section view-scroll" id="view-arena" data-view-panel="arena">
+        <div class="subview-header">
+          <div>
+            <span class="panel-kicker">LEGACY BENCHMARK ARENA</span>
+            <h2 class="subview-title">历史擂台评测回放</h2>
+          </div>
+          <div class="subview-actions">
+            <select id="arena-run-select" class="compact-select arena-select"></select>
+            <button type="button" class="btn-subtle btn-sm" id="btn-refresh-arena">重新扫描</button>
+          </div>
+        </div>
+
+        <div class="panel arena-empty-card" id="arena-empty-card">
+          <div class="empty-block">
+            <strong id="arena-empty-title">正在扫描仓库历史擂台记录…</strong>
+            <span id="arena-empty-sub">兼容读取 artifacts/**/judge*.json 评测局与多视角回放帧</span>
+          </div>
+        </div>
+
+        <div class="arena-content" id="arena-content" hidden>
+          <section class="panel arena-player-panel">
+            <div class="panel-header">
+              <div class="panel-title-group">
+                <span class="verdict-pill" id="arena-verdict">PASS</span>
+                <h3 class="panel-title" id="arena-run-title">—</h3>
+                <span class="panel-hint tabular" id="arena-run-meta">—</span>
+              </div>
+              <div class="panel-actions">
+                <span class="action-pill tabular" id="arena-action-pill">STEP —</span>
+              </div>
+            </div>
+
+            <div class="arena-frame-stage" id="arena-frame-stage">
+              <img id="arena-frame-img" alt="历史擂台回放帧">
+              <div class="arena-no-frame" id="arena-no-frame" hidden>当前评测局未附带逐帧回放图像</div>
+            </div>
+
+            <div class="arena-transport">
+              <div class="arena-transport-btns">
+                <button type="button" class="btn-subtle btn-xs" id="btn-arena-prev">上一帧</button>
+                <button type="button" class="btn-primary btn-xs" id="btn-arena-play">播放</button>
+                <button type="button" class="btn-subtle btn-xs" id="btn-arena-next">下一帧</button>
+              </div>
+              <input type="range" id="arena-scrubber" min="0" max="0" value="0" class="arena-scrubber">
+              <div class="arena-transport-meta">
+                <span class="tabular" id="arena-frame-counter">0 / 0</span>
+                <select id="arena-speed" class="compact-select">
+                  <option value="900">0.5×</option>
+                  <option value="450" selected>1×</option>
+                  <option value="200">2×</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <div class="arena-kpi-row" id="arena-kpi-row"></div>
+
+          <div class="arena-bottom-grid">
+            <section class="panel">
+              <div class="panel-header">
+                <h3 class="panel-title">安全门禁矩阵</h3>
+                <span class="chip-count tabular" id="arena-gates-ratio">0 / 0 通过</span>
+              </div>
+              <div class="gates-grid" id="arena-gates-grid"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-header">
+                <h3 class="panel-title">跨局指标趋势</h3>
+                <select id="arena-metric-select" class="compact-select"></select>
+              </div>
+              <div class="arena-chart-wrap" id="arena-chart-wrap"></div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 4：日志体检 ==================== -->
+      <section class="view-section view-scroll" id="view-logs" data-view-panel="logs">
+        <div class="subview-header">
+          <div>
+            <span class="panel-kicker">DIAGNOSTIC LOG INSPECTOR</span>
+            <h2 class="subview-title">离线日志智能体检</h2>
+          </div>
+          <div class="subview-actions">
+            <button type="button" class="btn-subtle btn-sm" id="btn-refresh-log-files">刷新本地日志列表</button>
+          </div>
+        </div>
+
+        <div class="logs-layout">
+          <section class="panel logs-input-panel">
+            <div class="panel-header">
+              <h3 class="panel-title">日志输入源</h3>
+              <span class="panel-hint">支持仓库日志直选、拖入文件或直接粘贴</span>
+            </div>
+            <div class="logs-toolbar">
+              <select id="log-file-select" class="compact-select log-file-select">
+                <option value="">从 logs/ 选取已有日志文件…</option>
+              </select>
+              <button type="button" class="btn-subtle btn-sm" id="btn-parse-selected-file">解析所选</button>
+              <label class="btn-subtle btn-sm file-upload-btn">
+                导入本地文件
+                <input type="file" id="log-file-upload" accept=".log,.txt" hidden>
+              </label>
+            </div>
+            <textarea id="log-text-input" class="log-textarea" placeholder="在此粘贴终端运行日志，或将 .log / .txt 文件拖放至此框内…"></textarea>
+            <div class="logs-submit-bar">
+              <span class="panel-hint tabular" id="log-char-count">0 字符</span>
+              <div class="logs-submit-actions">
+                <button type="button" class="btn-subtle btn-sm" id="btn-clear-log">清空</button>
+                <button type="button" class="btn-primary btn-sm" id="btn-parse-log-text">开始体检解析</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel logs-report-panel">
+            <div class="panel-header">
+              <h3 class="panel-title">结构化体检报告</h3>
+              <span class="chip-count" id="log-report-status">等待输入</span>
+            </div>
+            <div class="log-report-body" id="log-report-body">
+              <div class="empty-block">
+                <strong>尚未解析日志</strong>
+                <span>选择左侧日志文件或粘贴运行记录后，将自动提取运行结局、视觉对位误差、夹爪闭环、阶段耗时与异常告警。</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 操控口令解锁弹窗 -->
+  <div class="modal-backdrop" id="modal-unlock" hidden role="dialog" aria-modal="true" aria-labelledby="modal-unlock-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="panel-kicker">OPERATOR AUTHORIZATION</span>
+          <h3 id="modal-unlock-title">解锁操控模式</h3>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modal-unlock" aria-label="关闭">×</button>
+      </div>
+      <p class="modal-desc">输入后端启动时配置的操控口令（<code>X-Hub-Operator-Token</code>）。口令仅保存在当前浏览器标签页会话中，关闭页面自动失效。</p>
+      <form id="unlock-form" class="modal-form">
+        <label class="field-stack">
+          <span>操控口令</span>
+          <input type="password" id="unlock-token-input" placeholder="请输入操控口令…" autocomplete="off" required>
+        </label>
+        <div class="form-error" id="unlock-error" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-subtle" data-close-modal="modal-unlock">继续观摩只读</button>
+          <button type="submit" class="btn-primary" id="btn-unlock-submit">验证并解锁</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 紧急停止确认弹窗 -->
+  <div class="modal-backdrop" id="modal-estop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-estop-title">
+    <div class="modal-card modal-card-danger">
+      <div class="modal-head">
+        <div>
+          <span class="panel-kicker danger-kicker">HIGHEST PRIORITY OVERRIDE</span>
+          <h3 id="modal-estop-title">确认触发紧急停止 E-STOP</h3>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modal-estop" aria-label="关闭">×</button>
+      </div>
+      <p class="modal-desc">将立即向中控台发送最高优先级急停指令，强停全部活动子进程、清空 AI 播报并中止 Live 视觉大脑监督。</p>
+      <form id="estop-form" class="modal-form">
+        <label class="field-stack" id="estop-token-field">
+          <span>操控口令（观摩态下需口令放行急停）</span>
+          <input type="password" id="estop-token-input" placeholder="请输入操控口令…" autocomplete="off">
+        </label>
+        <div class="form-error" id="estop-error" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-subtle" data-close-modal="modal-estop">取消</button>
+          <button type="submit" class="btn-estop-confirm" id="btn-estop-confirm">立即执行紧急停止</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- AI 大脑引擎与端点配置弹窗 -->
+  <div class="modal-backdrop" id="modal-brain-provider" hidden role="dialog" aria-modal="true" aria-labelledby="modal-provider-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="panel-kicker">BRAIN PROVIDER &amp; ENDPOINTS</span>
+          <h3 id="modal-provider-title">AI 视觉大脑引擎与端点配置</h3>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modal-brain-provider" aria-label="关闭">×</button>
+      </div>
+      <p class="modal-desc">可热切换 OpenAI 官方 API、Google Gemini Live 或本地 OpenAI 兼容 VLM（vLLM / Ollama / LM Studio）与 ASR 服务，保存后自动探测连通性并在运行中无缝重启。</p>
+      <div class="provider-presets">
+        <span class="panel-hint">一键填入：</span>
+        <button type="button" class="btn-subtle btn-xs" data-provider-preset="openai">OpenAI 官方</button>
+        <button type="button" class="btn-subtle btn-xs" data-provider-preset="vllm">本机 vLLM (:8000)</button>
+        <button type="button" class="btn-subtle btn-xs" data-provider-preset="ollama">本机 Ollama (:11434)</button>
+      </div>
+      <form id="provider-form" class="modal-form">
+        <label class="field-stack">
+          <span>推理引擎模式</span>
+          <select id="provider-modal-select">
+            <option value="openai">openai · OpenAI 官方多模态 API + Whisper 语音</option>
+            <option value="gemini_live">gemini_live · Google Gemini Live 全双工语音</option>
+            <option value="local_openai">local_openai · 本地 vLLM / Ollama OpenAI 兼容流式</option>
+            <option value="local_streaming">local_streaming · 本地高帧率连续盯屏服务</option>
+            <option value="auto">auto · 自动择优（本地优先，故障自动回退云端）</option>
+          </select>
+        </label>
+        <label class="field-stack">
+          <span>视觉模型端点地址 (<code>local_base_url</code> / <code>openai_base_url</code>)</span>
+          <input type="text" id="provider-local-url" placeholder="例如 http://127.0.0.1:8000 或 https://api.openai.com/v1" autocomplete="off">
+        </label>
+        <label class="field-stack">
+          <span>可选本地 ASR 地址 (<code>local_asr_url</code>，OpenAI 模式可留空)</span>
+          <input type="text" id="provider-asr-url" placeholder="例如 http://127.0.0.1:8020" autocomplete="off">
+        </label>
+        <div class="provider-probe-box" id="provider-probe-result" hidden></div>
+        <div class="form-error" id="provider-error" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-subtle" data-close-modal="modal-brain-provider">关闭</button>
+          <button type="submit" class="btn-primary" id="btn-provider-save">保存并探测连通性</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 高清快照灯箱弹窗 -->
+  <div class="modal-backdrop lightbox-backdrop" id="modal-lightbox" hidden role="dialog" aria-modal="true" aria-label="诊断图像灯箱预览">
+    <div class="lightbox-card">
+      <div class="lightbox-head">
+        <div class="lightbox-meta">
+          <span class="snapshot-sev-badge" id="lightbox-sev">INFO</span>
+          <strong id="lightbox-title">诊断图像</strong>
+          <span class="lightbox-sub" id="lightbox-caption"></span>
+        </div>
+        <div class="lightbox-actions">
+          <span class="tabular lightbox-counter" id="lightbox-counter">1 / 1</span>
+          <button type="button" class="btn-subtle btn-xs" id="btn-lightbox-prev">上一张</button>
+          <button type="button" class="btn-subtle btn-xs" id="btn-lightbox-next">下一张</button>
+          <button type="button" class="modal-close" data-close-modal="modal-lightbox" aria-label="关闭">×</button>
+        </div>
+      </div>
+      <div class="lightbox-stage">
+        <img id="lightbox-img" alt="高清诊断放大图">
+      </div>
+    </div>
+  </div>
+
+  <!-- 轻量通知 Toast 容器 -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
