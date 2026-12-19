@@ -332,7 +332,7 @@ def build_local_response_schema(
         "dy_mm": {"type": "number", "minimum": -10, "maximum": 10, "description": "左右(mm)：往左正(+)，往右负(-)"},
         "dz_mm": {"type": "number", "minimum": -10, "maximum": 10, "description": "高度(mm)：抬高正(+)，压低负(-)"},
         "delta_deg": {"type": "number", "minimum": -5, "maximum": 5, "description": "倾角(度)：加大倾倒负(-)，回正正(+)"},
-        "phase": {"type": "string", "enum": ["align", "blend", "heart", "fast_cut", "hold"]},
+        "phase": {"type": "string", "enum": ["align", "blend", "heart", "fast_cut", "hold", "resume"]},
         "reason": {"type": "string", "maxLength": 60},
     }
     if not is_watch:
@@ -348,7 +348,17 @@ def build_local_response_schema(
             "cup_dy_mm": {"type": "number", "minimum": -20, "maximum": 20},
             "action": {
                 "type": "string",
-                "enum": ["set_mode", "switch_view", "switch_rail_tab", "focus_channel", "set_theme", "reset_delta"],
+                "enum": [
+                    "set_mode",
+                    "switch_view",
+                    "switch_rail_tab",
+                    "focus_channel",
+                    "set_theme",
+                    "reset_delta",
+                    "refresh_streams",
+                    "toggle_hud",
+                    "set_brain_channel",
+                ],
             },
             "target": {"type": "string", "maxLength": 40},
         })

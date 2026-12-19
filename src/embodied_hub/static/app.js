@@ -62,6 +62,8 @@
     channelTiles: new Map(),
     focusedChannel: null,
     hudEnabled: true,
+    sseEverConnected: false,
+    pendingStreamRefresh: false,
     selectedSnapshotId: null,
     lastLatestSnapshotId: null,
     unseenSnapshots: false,
@@ -331,7 +333,10 @@
     if (viewName === "blackbox") loadBlackboxSessions();
     if (viewName === "arena") loadArenaRuns();
     if (viewName === "logs") loadLogFiles();
-    if (viewName === "live") window.requestAnimationFrame(() => redrawAllCanvases());
+    if (viewName === "live") {
+      ensureVideoTilesHealthy("switch_view");
+      window.requestAnimationFrame(() => redrawAllCanvases());
+    }
   }
 
   function openModal(id) {
@@ -961,6 +966,7 @@
       app.lastLatestSnapshotId = null;
       app.dismissedFaultKey = null;
       app.dismissedEstopKey = null;
+      app.pendingStreamRefresh = true;
     }
 
     app.liveState = {
@@ -998,6 +1004,7 @@
         app.lastLatestSnapshotId = null;
         app.dismissedFaultKey = null;
         app.dismissedEstopKey = null;
+        app.pendingStreamRefresh = true;
       }
     }
     if ("channels" in patch) cur.channels = patch.channels;
@@ -1262,6 +1269,125 @@
   // ==========================================================================
   // 多路视频自适应宫格（1路全屏 / 2路并排 / 3路1大+2小 / 4路2×2）+ Canvas HUD
   // ==========================================================================
+  function clearTileTimers(entry) {
+    if (!entry) return;
+    if (entry.reconnectTimer) {
+      window.clearTimeout(entry.reconnectTimer);
+      entry.reconnectTimer = null;
+    }
+    if (entry.pollTimer) {
+      window.clearTimeout(entry.pollTimer);
+      entry.pollTimer = null;
+    }
+  }
+
+  function disposeVideoTile(entry) {
+    if (!entry) return;
+    entry.disposed = true;
+    clearTileTimers(entry);
+    try { entry.resizeObs?.disconnect(); } catch (_) {}
+    entry.img.src = "";
+    entry.tile.remove();
+  }
+
+  function releaseAllLiveConnections() {
+    for (const entry of app.channelTiles.values()) {
+      clearTileTimers(entry);
+      entry.img.src = "";
+    }
+    if (app.sseReconnectTimer) {
+      window.clearTimeout(app.sseReconnectTimer);
+      app.sseReconnectTimer = null;
+    }
+    if (app.sse) {
+      try { app.sse.close(); } catch (_) {}
+      app.sse = null;
+    }
+  }
+
+  function buildMjpegUrl(channelName) {
+    return `/api/live/stream.mjpg?channel=${encodeURIComponent(channelName)}&r=${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+  }
+
+  function buildSnapshotFrameUrl(channelName) {
+    return `/api/live/frame.jpg?channel=${encodeURIComponent(channelName)}&t=${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+  }
+
+  function startTilePollingFallback(entry, reason = "fallback") {
+    if (!entry || entry.disposed || !app.channelTiles.has(entry.name)) return;
+    clearTileTimers(entry);
+    entry.mode = "poll";
+    entry.mjpegRetryAt = Date.now() + 6000;
+    const step = () => {
+      if (entry.disposed || entry.mode !== "poll" || !app.channelTiles.has(entry.name)) return;
+      if (document.hidden || app.activeView !== "live") {
+        entry.pollTimer = window.setTimeout(step, 900);
+        return;
+      }
+      if (Date.now() >= entry.mjpegRetryAt) {
+        reconnectVideoTile(entry, `${reason}_recover_mjpeg`, true);
+        return;
+      }
+      entry.pollInFlight = true;
+      entry.img.src = buildSnapshotFrameUrl(entry.name);
+    };
+    step();
+  }
+
+  function reconnectVideoTile(entry, reason = "manual", force = false) {
+    if (!entry || entry.disposed || !app.channelTiles.has(entry.name)) return;
+    const now = Date.now();
+    if (!force && (now - (entry.lastReconnectAt || 0)) < 900) return;
+    entry.lastReconnectAt = now;
+    clearTileTimers(entry);
+    entry.mode = "mjpeg";
+    entry.pollInFlight = false;
+    entry.connectToken = (entry.connectToken || 0) + 1;
+    const token = entry.connectToken;
+    // 先显式断开旧连接释放同源 HTTP/1.1 连接槽位，再挂新 MJPEG 流
+    entry.img.src = "";
+    entry.reconnectTimer = window.setTimeout(() => {
+      entry.reconnectTimer = null;
+      if (entry.disposed || entry.connectToken !== token || !app.channelTiles.has(entry.name)) return;
+      entry.img.src = buildMjpegUrl(entry.name);
+    }, 35);
+  }
+
+  function reconnectAllVideoTiles(reason = "manual", opts = {}) {
+    const force = Boolean(opts.force);
+    const target = String(opts.target || "all").toLowerCase();
+    let count = 0;
+    for (const [name, entry] of app.channelTiles.entries()) {
+      if (target && target !== "all" && name.toLowerCase() !== target) continue;
+      entry.errorCount = 0;
+      reconnectVideoTile(entry, reason, force);
+      count += 1;
+    }
+    return count;
+  }
+
+  function ensureVideoTilesHealthy(reason = "health_check") {
+    if (document.hidden || app.activeView !== "live") return;
+    const now = Date.now();
+    const chMap = new Map((app.channels || []).map((c) => [c.name, c]));
+    for (const [name, entry] of app.channelTiles.entries()) {
+      const ch = chMap.get(name);
+      const isActive = Boolean(ch && ch.active);
+      if (entry.mode === "error") {
+        reconnectVideoTile(entry, `${reason}_error`, false);
+      } else if (entry.mode === "poll" && isActive && now >= (entry.mjpegRetryAt || 0)) {
+        reconnectVideoTile(entry, `${reason}_poll_recover`, false);
+      } else if (
+        isActive &&
+        !entry.reconnectTimer &&
+        entry.mode === "mjpeg" &&
+        (!entry.img.getAttribute("src") || (entry.img.naturalWidth === 0 && (now - (entry.lastReconnectAt || 0)) > 2500))
+      ) {
+        reconnectVideoTile(entry, `${reason}_empty_frame`, false);
+      }
+    }
+  }
+
   function syncVideoWall(channels, overlays) {
     const standby = $("radar-standby");
     const grid = $("video-grid");
@@ -1271,12 +1397,11 @@
       standby.hidden = false;
       grid.hidden = true;
       for (const [, entry] of app.channelTiles.entries()) {
-        entry.resizeObs.disconnect();
-        entry.img.src = "";
-        entry.tile.remove();
+        disposeVideoTile(entry);
       }
       app.channelTiles.clear();
       app.focusedChannel = null;
+      app.pendingStreamRefresh = false;
       $("btn-reset-focus").hidden = true;
       return;
     }
@@ -1288,9 +1413,7 @@
     const activeNames = new Set(channels.map((c) => c.name));
     for (const [name, entry] of app.channelTiles.entries()) {
       if (!activeNames.has(name)) {
-        entry.resizeObs.disconnect();
-        entry.img.src = "";
-        entry.tile.remove();
+        disposeVideoTile(entry);
         app.channelTiles.delete(name);
       }
     }
@@ -1301,21 +1424,46 @@
     grid.classList.toggle("has-focus", Boolean(app.focusedChannel));
     $("btn-reset-focus").hidden = !app.focusedChannel;
 
-    // 按优先级顺序增量挂载（不重建已有 img，防止 MJPEG 闪烁）
+    const shouldRefreshForSession = Boolean(app.pendingStreamRefresh);
+    app.pendingStreamRefresh = false;
+
+    // 按优先级顺序增量挂载（正常流不重建 img；断流/新会话/恢复出流时自动自愈重连）
     channels.forEach((ch, idx) => {
       let entry = app.channelTiles.get(ch.name);
+      let isNewTile = false;
       if (!entry) {
         entry = createVideoTile(ch.name);
         app.channelTiles.set(ch.name, entry);
         grid.appendChild(entry.tile);
+        isNewTile = true;
       }
       // 保持 DOM 顺序与优先顺序一致（仅在位置确实不对时移动）
       if (grid.children[idx] !== entry.tile) {
         grid.insertBefore(entry.tile, grid.children[idx] || null);
       }
+
+      const serverSeq = Number(ch.seq || 0);
+      const isActive = Boolean(ch.active);
+      if (!isNewTile) {
+        const resumedFromIdle = !entry.wasActive && isActive;
+        const seqReset = entry.lastServerSeq > 0 && serverSeq > 0 && serverSeq < entry.lastServerSeq;
+        if (shouldRefreshForSession || resumedFromIdle || seqReset) {
+          entry.errorCount = 0;
+          reconnectVideoTile(
+            entry,
+            shouldRefreshForSession ? "new_session" : (resumedFromIdle ? "channel_resumed" : "seq_reset"),
+            true
+          );
+        } else if (isActive && entry.mode === "error") {
+          reconnectVideoTile(entry, "channel_active_recover", false);
+        }
+      }
+      entry.lastServerSeq = serverSeq;
+      entry.wasActive = isActive;
+
       entry.tile.classList.toggle("is-focused", app.focusedChannel === ch.name);
       const fpsVal = ch.fps != null && Number.isFinite(Number(ch.fps)) ? `${Number(ch.fps).toFixed(1)} FPS` : "LIVE";
-      entry.fpsEl.textContent = fpsVal;
+      entry.fpsEl.textContent = entry.mode === "poll" ? `${fpsVal} · POLL` : fpsVal;
 
       const ov = overlays[ch.name] || null;
       entry.overlay = ov;
@@ -1336,7 +1484,7 @@
 
     const img = document.createElement("img");
     img.className = "video-img";
-    img.alt = `实时通道 ${channelName}`;
+    img.alt = `Live channel ${channelName}`;
     img.decoding = "async";
 
     const canvas = document.createElement("canvas");
@@ -1370,21 +1518,80 @@
       fpsEl: topHud.querySelector(".fps-pill-overlay"),
       noteEl: bottomHud.querySelector(".video-note-pill"),
       overlay: null,
-      fallbackTimer: null,
+      mode: "mjpeg",
+      errorCount: 0,
+      connectToken: 0,
+      reconnectTimer: null,
+      pollTimer: null,
+      pollInFlight: false,
+      mjpegRetryAt: 0,
+      lastReconnectAt: Date.now(),
+      lastServerSeq: 0,
+      wasActive: false,
+      disposed: false,
       streamUrl: `/api/live/stream.mjpg?channel=${encodeURIComponent(channelName)}`,
       resizeObs: null,
     };
 
-    img.src = entry.streamUrl;
-    img.addEventListener("load", () => drawChannelHud(entry));
-    img.addEventListener("error", () => {
-      if (!app.channelTiles.has(channelName) || entry.fallbackTimer) return;
-      entry.fallbackTimer = window.setTimeout(() => {
-        entry.fallbackTimer = null;
-        if (!app.channelTiles.has(channelName)) return;
-        img.src = `/api/live/frame.jpg?channel=${encodeURIComponent(channelName)}&t=${Date.now()}`;
-      }, 900);
+    img.addEventListener("load", () => {
+      if (entry.disposed) return;
+      drawChannelHud(entry);
+      if (entry.mode === "poll") {
+        entry.pollInFlight = false;
+        if (!entry.pollTimer) {
+          entry.pollTimer = window.setTimeout(() => {
+            entry.pollTimer = null;
+            if (entry.disposed || entry.mode !== "poll" || !app.channelTiles.has(channelName)) return;
+            if (Date.now() >= entry.mjpegRetryAt) {
+              reconnectVideoTile(entry, "poll_recover_mjpeg", true);
+              return;
+            }
+            if (!document.hidden && app.activeView === "live") {
+              entry.pollInFlight = true;
+              img.src = buildSnapshotFrameUrl(channelName);
+            } else {
+              entry.pollTimer = window.setTimeout(() => {
+                entry.pollTimer = null;
+                startTilePollingFallback(entry, "poll_resume");
+              }, 800);
+            }
+          }, 180);
+        }
+      } else {
+        entry.errorCount = 0;
+      }
     });
+
+    img.addEventListener("error", () => {
+      if (entry.disposed || !app.channelTiles.has(channelName)) return;
+      // 主动置空 src 释放旧连接时触发的 error 忽略不计
+      if (!img.getAttribute("src")) return;
+      if (entry.mode === "poll") {
+        entry.pollInFlight = false;
+        if (!entry.pollTimer) {
+          entry.pollTimer = window.setTimeout(() => {
+            entry.pollTimer = null;
+            if (entry.disposed || entry.mode !== "poll" || !app.channelTiles.has(channelName)) return;
+            img.src = buildSnapshotFrameUrl(channelName);
+          }, 450);
+        }
+        return;
+      }
+      entry.errorCount += 1;
+      entry.mode = "error";
+      clearTileTimers(entry);
+      if (entry.errorCount <= 1) {
+        entry.reconnectTimer = window.setTimeout(() => {
+          entry.reconnectTimer = null;
+          reconnectVideoTile(entry, "mjpeg_retry", true);
+        }, 550);
+      } else {
+        // 连续 MJPEG 失败时立刻进入 180ms 连续帧轮询模式，绝不永久定格静态旧图
+        startTilePollingFallback(entry, "mjpeg_error");
+      }
+    });
+
+    img.src = buildMjpegUrl(channelName);
 
     tile.addEventListener("click", () => {
       app.focusedChannel = app.focusedChannel === channelName ? null : channelName;
@@ -1394,6 +1601,7 @@
       for (const [k, item] of app.channelTiles.entries()) {
         item.tile.classList.toggle("is-focused", app.focusedChannel === k);
       }
+      ensureVideoTilesHealthy("tile_focus");
       window.requestAnimationFrame(() => redrawAllCanvases());
     });
 
@@ -2108,10 +2316,11 @@
     const sel = $("brain-channel-select");
     if (!sel) return;
     const names = channels.length ? channels.map((c) => c.name) : ["head"];
-    const prev = sel.value || app.brain.channel || names[0];
+    const prev = (app.brain && app.brain.running && app.brain.channel) ? app.brain.channel : (sel.value || app.brain.channel || names[0]);
     const currentOpts = Array.from(sel.options).map((o) => o.value);
-    if (JSON.stringify(currentOpts) === JSON.stringify(names)) return;
-    sel.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+    if (JSON.stringify(currentOpts) !== JSON.stringify(names)) {
+      sel.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+    }
     sel.value = names.includes(prev) ? prev : names[0];
   }
 
@@ -2286,14 +2495,22 @@
       latEl.textContent = compactParts.join(" · ");
       const tipParts = [...compactParts];
       if (tpsVal != null) tipParts.push(`解码 ${tpsVal} tok/s`);
-      if (running && b.remaining_seconds != null) tipParts.push(`剩余 ${Math.round(Number(b.remaining_seconds))}s`);
+      if (running && b.remaining_seconds != null) {
+        tipParts.push(b.idle_keepalive ? `空闲倒计时 ${Math.round(Number(b.remaining_seconds))}s（活跃自动续期）` : `剩余 ${Math.round(Number(b.remaining_seconds))}s`);
+      }
       latEl.title = tipParts.join(" | ");
     } else {
       const latParts = [];
-      if (running && b.remaining_seconds != null) latParts.push(`余 ${Math.round(Number(b.remaining_seconds))}s`);
+      if (running && b.reconnecting) {
+        latParts.push("无感续接中");
+      } else if (running && b.remaining_seconds != null) {
+        latParts.push(`余 ${Math.round(Number(b.remaining_seconds))}s`);
+      }
       latParts.push(latVal != null ? `延迟 ${Math.round(Number(latVal))} ms` : "延迟 —");
       latEl.textContent = latParts.join(" · ");
-      latEl.title = latEl.textContent;
+      latEl.title = running && b.idle_keepalive
+        ? `${latEl.textContent} | 空闲自动休眠已启用（持续对话或任务运行期间自动续期）`
+        : latEl.textContent;
     }
 
     // 本地模式下基于递增 seq 去重自动中文 TTS 播报
@@ -2880,11 +3097,16 @@
     const target = String(cmd.target || "").toLowerCase();
     let desc = "";
 
-    if (action === "set_mode" && (target === "debug" || target === "present")) {
-      applyMode(target);
-      desc = target === "present" ? "已切至汇报大屏模式" : "已切回调试模式";
+    if (action === "set_mode" && (target === "debug" || target === "present" || target === "ops")) {
+      const normalizedMode = target === "ops" ? "debug" : target;
+      applyMode(normalizedMode);
+      desc = normalizedMode === "present" ? "已切至汇报大屏模式" : "已切回调试模式";
     } else if (action === "switch_view" && ["live", "blackbox", "arena", "logs"].includes(target)) {
       switchView(target);
+      if (target === "live") {
+        ensureVideoTilesHealthy("voice_switch_live");
+        fetchLiveState();
+      }
       const map = { live: "实时指挥舱", blackbox: "黑匣子复盘", arena: "历史擂台", logs: "日志体检" };
       desc = `已切换视图：${map[target] || target}`;
     } else if (action === "switch_rail_tab" && (target === "command" || target === "snapshots")) {
@@ -2910,7 +3132,39 @@
       app.channelTiles.forEach((item, k) => {
         item.tile.classList.toggle("is-focused", app.focusedChannel === k);
       });
+      ensureVideoTilesHealthy("voice_focus_channel");
       window.requestAnimationFrame(() => redrawAllCanvases());
+    } else if (action === "refresh_streams") {
+      const streamTarget = target || "all";
+      const refreshed = reconnectAllVideoTiles("voice_refresh", { force: true, target: streamTarget });
+      fetchLiveState();
+      desc = streamTarget === "all"
+        ? `已强制重连刷新全部实时画面（${refreshed} 路）`
+        : `已强制刷新通道画面：${streamTarget}`;
+    } else if (action === "toggle_hud") {
+      if (target === "on") app.hudEnabled = true;
+      else if (target === "off") app.hudEnabled = false;
+      else app.hudEnabled = !app.hudEnabled;
+      const hudBtn = $("btn-toggle-hud");
+      if (hudBtn) {
+        hudBtn.dataset.active = app.hudEnabled ? "true" : "false";
+        hudBtn.textContent = app.hudEnabled ? tr("btn_hud_on", "HUD: ON") : tr("btn_hud_off", "HUD: OFF");
+      }
+      redrawAllCanvases();
+      desc = app.hudEnabled ? "已开启画面 HUD 标注" : "已关闭画面 HUD 标注";
+    } else if (action === "set_brain_channel" && target) {
+      const sel = $("brain-channel-select");
+      if (sel) {
+        if (!Array.from(sel.options).some((o) => o.value === target)) {
+          const opt = document.createElement("option");
+          opt.value = target;
+          opt.textContent = target;
+          sel.appendChild(opt);
+        }
+        sel.value = target;
+      }
+      fetchLiveState();
+      desc = `已切换监督视角至 ${target}`;
     } else if (action === "reset_delta") {
       desc = "已归零全部微调偏置";
     }
@@ -2934,9 +3188,15 @@
     app.sse = es;
 
     es.onopen = () => {
+      const isReconnect = app.sseEverConnected;
+      app.sseEverConnected = true;
       app.sseConnected = true;
       app.sseRetryDelay = 1200;
       setLinkState("online", "实时同步", "SSE");
+      if (isReconnect) {
+        fetchLiveState();
+        reconnectAllVideoTiles("sse_reopen", { force: true });
+      }
     };
 
     const handleSseMessage = (evtName, raw) => {
@@ -3050,9 +3310,27 @@
         await startLocalWebcam();
       }
     });
-    window.addEventListener("beforeunload", () => {
+    const handlePageUnload = () => {
       if (app.webcam.active) stopLocalWebcam(false);
       if (app.voice.micMode !== "off") stopMicCapture(false);
+      releaseAllLiveConnections();
+    };
+    window.addEventListener("beforeunload", handlePageUnload);
+    window.addEventListener("pagehide", handlePageUnload);
+    document.addEventListener("visibilitychange", () => {
+      // 切到其他标签页时主动保持语音通话 AudioContext 活跃，切回前台时自愈视频流
+      if (app.voice.micMode !== "off" || app.brain?.running) {
+        if (app.voice.playCtx && app.voice.playCtx.state === "suspended") {
+          app.voice.playCtx.resume().catch(() => {});
+        }
+        if (app.voice.micCtx && app.voice.micCtx.state === "suspended") {
+          app.voice.micCtx.resume().catch(() => {});
+        }
+      }
+      if (!document.hidden && app.activeView === "live") {
+        fetchLiveState();
+        ensureVideoTilesHealthy("visibility_visible");
+      }
     });
 
     // 观摩锁 / 操控解锁
@@ -3142,7 +3420,15 @@
       $("fault-dossier").hidden = true;
     });
 
-    // HUD 与聚焦复位
+    // 视频流手动重连、HUD 与聚焦复位
+    const refreshVideoBtn = $("btn-refresh-video");
+    if (refreshVideoBtn) {
+      refreshVideoBtn.addEventListener("click", async () => {
+        const cnt = reconnectAllVideoTiles("manual_refresh", { force: true });
+        await fetchLiveState();
+        showToast(cnt > 0 ? `已强制重连 ${cnt} 路实时视频流` : "已刷新实时状态（当前无在线推流）", "info", 2200);
+      });
+    }
     $("btn-toggle-hud").addEventListener("click", () => {
       app.hudEnabled = !app.hudEnabled;
       const btn = $("btn-toggle-hud");
@@ -3309,6 +3595,28 @@
     });
 
     // AI 视觉大脑控制与双向语音
+    const brainChSel = $("brain-channel-select");
+    if (brainChSel) {
+      brainChSel.addEventListener("change", async () => {
+        const nextCh = brainChSel.value || "head";
+        if (!app.brain?.running) return;
+        const unlocked = !app.operatorAuthEnabled || app.unlocked;
+        if (!unlocked) return;
+        try {
+          const res = await apiFetch("/api/brain/channel", {
+            method: "POST",
+            body: { channel: nextCh },
+          });
+          if (res && res.brain) {
+            app.brain = Object.assign({}, app.brain, res.brain);
+            renderBrainState();
+          }
+          showToast(`AI 视觉大脑已热切视角至 ${nextCh}（语音连接保持不断）`, "info", 2600);
+        } catch (err) {
+          showToast(err.message || "切换大脑视角失败", "warn");
+        }
+      });
+    }
     $("btn-brain-start").addEventListener("click", async () => {
       ensurePlayContext();
       try {
@@ -3545,7 +3853,10 @@
     tick();
     window.setInterval(tick, 1000);
     window.setInterval(() => {
-      if (app.activeView === "live") fetchLiveState();
+      if (app.activeView === "live") {
+        fetchLiveState();
+        ensureVideoTilesHealthy("periodic_check");
+      }
     }, 3500);
   }
 

@@ -267,8 +267,9 @@ class OpenAIProviderAndOssTestCase(unittest.TestCase):
         """开源合规门禁：确保 src/、examples/、docs/ 与顶层文档无内网 IP、硬编码绝对路径或疑似密钥残留。"""
         forbidden = re.compile(
             r"(192\.168\.\d+\.\d+|100\.(?:6[4-9]|[7-9]\d|1[0-2]\d)\.\d+\.\d+|"
-            r"[A-Za-z]:\\software\\|AIza[0-9A-Za-z_-]{25,}|sk-(?:proj-)?[0-9A-Za-z_-]{24,}|"
-            r"\b(?:G1_PW|A5K_PW|SSH_PW)\b)",
+            r"[A-Za-z]:\\software\\|/home/ai/|AIza[0-9A-Za-z_-]{25,}|sk-(?:proj-)?[0-9A-Za-z_-]{24,}|"
+            r"\b(?:G1_PW|A5K_PW|SSH_PW|Skydive|A5000|unicom|WorkBuddy|v3a_r2)\b|"
+            r"神机营|奶缸|鸟嘴)",
             re.IGNORECASE,
         )
         scan_roots = [
@@ -354,6 +355,111 @@ class OpenAIProviderAndOssTestCase(unittest.TestCase):
             self.assertIn(b"HubI18n", body)
         finally:
             conn.close()
+
+    def test_session_convergence_estop_guard_and_brain_channel_switch(self) -> None:
+        """端到端回归：会话终态收敛防假暂停、E-STOP 告警防降级覆盖、视角热切换与扩展 ui_action 护栏。"""
+        from embodied_hub.live_bridge import _fallback_validate_switch_phase, _validate_ui_action
+
+        self.server = create_server(
+            bind="127.0.0.1",
+            port=0,
+            blackbox_dir=self.tmpdir / "bb_regression",
+            operator_token=self.op_token,
+        )
+        self._srv_thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
+        self._srv_thread.start()
+        port = self.server.server_port
+        auth_hdr = {proto.HEADER_OPERATOR_TOKEN: self.op_token}
+
+        # 1. 会话终态收敛：running 步骤在 finish_session("completed") 后自动补齐 done，且写入 ended_at
+        code, _ = _http_json(
+            port,
+            "POST",
+            proto.API_LIVE_SESSION,
+            body={
+                "session_id": "sess_conv_check",
+                "task_name": "demo_task",
+                "steps": [
+                    {"id": "s1", "label": "Init", "status": "done"},
+                    {"id": "s2", "label": "Execute", "status": "running"},
+                ],
+            },
+        )
+        self.assertEqual(code, 200)
+        finished = self.server.app.state.finish_session("completed", reason="unit test done")
+        self.assertIsNotNone(finished)
+        assert finished is not None
+        self.assertEqual(finished["status"], "completed")
+        self.assertTrue(bool(finished.get("ended_at")))
+        code, st = _http_json(port, "GET", proto.API_LIVE_STATE)
+        self.assertEqual(code, 200)
+        self.assertEqual(st["session"]["status"], "completed")
+        self.assertTrue(all(step["status"] == "done" for step in st["steps"]))
+
+        # 2. 安全红线：红屏 E-STOP 告警激活后，严禁低级别 warn/error 降级覆盖 active_alert
+        self.server.app.state.record_system_event(
+            level="estop",
+            title="Emergency Stop Active",
+            reason="safety watchdog",
+            source="estop",
+        )
+        self.server.app.state.record_system_event(
+            level="warn",
+            title="Minor Warning After Estop",
+            reason="transient jitter",
+            source="brain",
+        )
+        active_alert = self.server.app.state.get_active_alert()
+        self.assertIsNotNone(active_alert)
+        assert active_alert is not None
+        self.assertEqual(active_alert["level"], "estop")
+
+        # 3. 视角热切换接口 /api/brain/channel 需操作员鉴权并可无缝更新监督通道
+        code_unauth, _ = _http_json(port, "POST", proto.API_BRAIN_CHANNEL, body={"channel": "left_wrist"})
+        self.assertEqual(code_unauth, 403)
+        code_ok, ch_res = _http_json(
+            port,
+            "POST",
+            proto.API_BRAIN_CHANNEL,
+            body={"channel": "left_wrist"},
+            headers=auth_hdr,
+        )
+        self.assertEqual(code_ok, 200)
+        self.assertEqual(ch_res["channel"], "left_wrist")
+        self.assertEqual(ch_res["brain"]["channel"], "left_wrist")
+
+        # 4. 校验扩展护栏：switch_phase 支持 resume；ui_action 支持 refresh_streams / toggle_hud / set_brain_channel
+        ok_ph, safe_ph, _ = _fallback_validate_switch_phase({"phase": "resume", "reason": "continue"})
+        self.assertTrue(ok_ph)
+        self.assertEqual(safe_ph["phase"], "resume")
+
+        for act, tgt, exp_tgt in [
+            ("set_mode", "ops", "debug"),
+            ("refresh_streams", "", "all"),
+            ("toggle_hud", "", "toggle"),
+            ("set_brain_channel", "right_wrist", "right_wrist"),
+        ]:
+            ok_ui, safe_ui, _ = _validate_ui_action({"action": act, "target": tgt})
+            self.assertTrue(ok_ui, f"ui_action({act}, {tgt}) should be allowed")
+            self.assertEqual(safe_ui["target"], exp_tgt)
+
+        # 5. 无运行任务时调用 switch_phase 返回 no_running_job 通用提示
+        _, guard = self.server.app.brain._build_tools_and_guard()
+        verdict, delta, extra = self.server.app.brain._execute_single_tool_call(
+            tool_name="switch_phase",
+            raw_args={"phase": "hold", "reason": "pause"},
+            guard=guard,
+            channel="head",
+            roi=None,
+            last_merged_transcript="",
+            lat_ms=10.0,
+            is_local_provider=False,
+        )
+        self.assertTrue(verdict["allowed"])
+        self.assertIsNotNone(delta)
+        self.assertIsNotNone(extra)
+        assert extra is not None
+        self.assertTrue(extra.get("no_running_job"))
 
 
 if __name__ == "__main__":

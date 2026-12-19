@@ -404,6 +404,7 @@ class TaskScheduler:
                     self._active_job = None
 
             if job.status == "completed":
+                self.state.finish_session("completed", reason=f"技能 {job.skill_name} 正常完成")
                 self.state.record_system_event(
                     level="info",
                     title=f"技能执行完成：{job.skill_name}",
@@ -412,6 +413,7 @@ class TaskScheduler:
                 )
             elif job.status == "failed":
                 tail = job.recent_logs[-1] if job.recent_logs else "无输出"
+                self.state.finish_session("failed", reason=tail[:200])
                 self.state.record_system_event(
                     level="error",
                     title=f"技能异常退出：{job.skill_name} (code={rc})",
@@ -419,6 +421,8 @@ class TaskScheduler:
                     hint="请查看事件流或黑匣子复盘排查原因。",
                     source="scheduler",
                 )
+            elif job.status == "stopped":
+                self.state.finish_session("stopped", reason=job.stop_reason or "技能已停止")
             self.state.publish("scheduler", self.get_status())
 
     # ---- 优雅停止 ----
@@ -455,6 +459,7 @@ class TaskScheduler:
             if self._active_job is job:
                 self._active_job = None
 
+        self.state.finish_session("stopped", reason=reason)
         self.state.record_system_event(
             level="info",
             title=f"已停止技能：{job.skill_name}",

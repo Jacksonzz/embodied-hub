@@ -431,7 +431,7 @@ def run_demo_sim(
             )
     finally:
         poller.close()
-        client.close(flush_timeout=0.5)
+        client.close(flush_timeout=5.0)
     return 0
 
 

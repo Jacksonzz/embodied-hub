@@ -48,7 +48,7 @@ CONTROL_STEP_DEG = 5.0
 CONTROL_TOTAL_XY_MM = 40.0
 CONTROL_TOTAL_Z_MM = 30.0
 CONTROL_TOTAL_DEG = 15.0
-ALLOWED_PHASE_OVERRIDES: tuple[str, ...] = ("align", "blend", "heart", "fast_cut", "hold")
+ALLOWED_PHASE_OVERRIDES: tuple[str, ...] = ("align", "blend", "heart", "fast_cut", "hold", "resume")
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")
 _SAFE_CHANNEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,47}$")
@@ -471,7 +471,7 @@ class ChannelBuffer:
     def wait_next(self, last_seq: int, timeout: float, shutdown_event: threading.Event) -> tuple[bytes | None, int]:
         deadline = time.monotonic() + max(0.05, timeout)
         with self.cond:
-            while self.seq <= last_seq and not shutdown_event.is_set():
+            while self.seq == last_seq and not shutdown_event.is_set():
                 rem = deadline - time.monotonic()
                 if rem <= 0:
                     break
@@ -970,6 +970,32 @@ class HubState:
         self.publish("state_patch", self.get_full_state())
         return {"ok": True, "session_id": sid, "session": session_copy}
 
+    def finish_session(self, status: str = "completed", reason: str | None = None) -> dict[str, Any] | None:
+        """在受控技能退出或停止时将活跃会话从 running 收敛为终态，消除假暂停/幽灵运行态。"""
+        norm_st = str(status or "completed").strip().lower()
+        if norm_st not in ("completed", "stopped", "failed", "estop"):
+            norm_st = "completed"
+        updated: dict[str, Any] | None = None
+        with self._lock:
+            if self._session is None or self._session.get("status") != "running":
+                return None
+            now_iso = _now_iso()
+            self._session["status"] = norm_st
+            self._session["ended_at"] = now_iso
+            self._session["updated_at"] = now_iso
+            if reason:
+                self._session["end_reason"] = str(reason)[:240]
+            if norm_st == "completed":
+                # 若子进程退出码 0 正常完成但尾部步骤状态尚未回写，自动收敛防止进度条卡死
+                for st in self._steps:
+                    if st.get("status") == "running":
+                        st["status"] = "done"
+                        st["updated_at"] = now_iso
+            self._persist_session_json_unlocked()
+            updated = dict(self._session)
+        self.publish("state_patch", self.get_full_state())
+        return updated
+
     def push_frame(
         self,
         channel: str,
@@ -1252,7 +1278,9 @@ class HubState:
 
             if level in ("warn", "error", "estop"):
                 self._alert_count += 1
-                self._active_alert = dict(ev)
+                # 安全红线：在红屏 E-STOP 未被人工显式解除前，严禁低级别 warn/error 降级覆盖 active_alert
+                if level == "estop" or not (self._active_alert and self._active_alert.get("level") == "estop"):
+                    self._active_alert = dict(ev)
                 if level == "estop" and not self._control_delta.get("estop"):
                     self._control_delta["estop"] = True
                     self._control_delta["seq"] = int(self._control_delta.get("seq", 0)) + 1

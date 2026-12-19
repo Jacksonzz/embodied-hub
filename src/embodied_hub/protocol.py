@@ -34,7 +34,7 @@ DEFAULT_METRIC_HISTORY_LIMIT = 120
 DEFAULT_EVENT_HISTORY_LIMIT = 500
 DEFAULT_SNAPSHOT_LIMIT = 100
 DEFAULT_SSE_HEARTBEAT_SECONDS = 15.0
-DEFAULT_BRAIN_AUTO_SLEEP_SECONDS = 120
+DEFAULT_BRAIN_AUTO_SLEEP_SECONDS = 600
 DEFAULT_MJPEG_BOUNDARY = "frame"
 
 # ---------------------------------------------------------------------------
@@ -73,6 +73,7 @@ API_BRAIN_STATUS = "/api/brain/status"
 API_BRAIN_START = "/api/brain/start"
 API_BRAIN_STOP = "/api/brain/stop"
 API_BRAIN_COMMAND = "/api/brain/command"
+API_BRAIN_CHANNEL = "/api/brain/channel"
 
 API_LEGACY_ARENA_RUNS = "/api/legacy/arena/runs"
 API_LEGACY_ARENA_FRAME = "/api/legacy/arena/frame"
@@ -771,6 +772,7 @@ __all__ = [
     "API_BRAIN_START",
     "API_BRAIN_STOP",
     "API_BRAIN_COMMAND",
+    "API_BRAIN_CHANNEL",
     "API_LEGACY_ARENA_RUNS",
     "API_LEGACY_ARENA_FRAME",
     "API_LEGACY_LOG_FILES",

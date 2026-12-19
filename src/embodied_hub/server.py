@@ -54,6 +54,7 @@ STATIC_DIR = HERE / "static"
 MAX_JSON_BODY = max(MAX_SNAPSHOT_BYTES * 2, MAX_LOG_BYTES * 3) + 4096
 API_BRAIN_AUDIO = getattr(proto, "API_BRAIN_AUDIO", "/api/brain/audio")
 API_BRAIN_PROVIDER = getattr(proto, "API_BRAIN_PROVIDER", "/api/brain/provider")
+API_BRAIN_CHANNEL = getattr(proto, "API_BRAIN_CHANNEL", "/api/brain/channel")
 API_LIVE_CHANNEL_CLOSE = getattr(proto, "API_LIVE_CHANNEL_CLOSE", "/api/live/channel/close")
 API_LIVE_CONTROL_DELTA = getattr(proto, "API_LIVE_CONTROL_DELTA", "/api/live/control_delta")
 PC_WEBCAM_CHANNEL = "pc_webcam"
@@ -145,6 +146,7 @@ class HubApplication:
                 preflight_confirmed=bool(confirm_hw),
             ),
             on_stop_skill=lambda reason: self.scheduler.stop_running_job(reason=f"Live 大脑停止: {reason}"),
+            on_scheduler_status=self.scheduler.get_status,
         )
         self.state.set_status_providers(
             scheduler_provider=self.scheduler.get_status,
@@ -389,7 +391,7 @@ class HubRequestHandler(BaseHTTPRequestHandler):
             self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         except OSError:
             pass
-        self.connection.settimeout(20.0)
+        self.connection.settimeout(12.0)
         self.close_connection = True
 
         boundary = proto.DEFAULT_MJPEG_BOUNDARY
@@ -423,17 +425,17 @@ class HubRequestHandler(BaseHTTPRequestHandler):
                     break
                 if max_frames is not None and sent_count >= max_frames:
                     break
-                next_jpeg, next_seq = buf.wait_next(last_seq, timeout=2.0, shutdown_event=self.app.state.shutdown_event)
+                next_jpeg, next_seq = buf.wait_next(last_seq, timeout=1.5, shutdown_event=self.app.state.shutdown_event)
                 if self.app.state.shutdown_event.is_set() or self.app.state.get_channel(buf.name) is not buf:
                     break
-                if next_jpeg is not None and next_seq > last_seq:
+                if next_jpeg is not None and next_seq != last_seq:
                     self.wfile.write(proto.format_mjpeg_part(next_jpeg, boundary=boundary))
                     self.wfile.flush()
                     last_seq = next_seq
                     sent_count += 1
                     last_send_mono = time.monotonic()
-                elif time.monotonic() - last_send_mono >= 5.0:
-                    # 无新帧时低频保活，防止中间反代断开长连接
+                elif time.monotonic() - last_send_mono >= 2.5:
+                    # 无新帧时低频保活，及时探测对端死连接并释放 TCP 槽位
                     keep_bytes = next_jpeg if next_jpeg is not None else make_placeholder_jpeg(buf.name)
                     self.wfile.write(proto.format_mjpeg_part(keep_bytes, boundary=boundary))
                     self.wfile.flush()
@@ -730,6 +732,11 @@ class HubRequestHandler(BaseHTTPRequestHandler):
             self.app.scheduler.require_operator(self._operator_token_header())
             body = self._read_json_body(allow_empty=True)
             return self._reply_json(self.app.brain.configure_provider(body))
+
+        if path == API_BRAIN_CHANNEL:
+            self.app.scheduler.require_operator(self._operator_token_header())
+            body = self._read_json_body()
+            return self._reply_json(self.app.brain.switch_channel(body.get("channel")))
 
         # 4. 通用日志体检解析（公开只读）
         if path == proto.API_LEGACY_LOG_PARSE:

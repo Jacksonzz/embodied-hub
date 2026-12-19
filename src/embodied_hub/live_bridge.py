@@ -60,7 +60,7 @@ SUPPORTED_BRAIN_MODELS: tuple[str, ...] = tuple(
 ALLOWED_BRAIN_MODELS: tuple[str, ...] = tuple(
     dict.fromkeys(SUPPORTED_BRAIN_MODELS + ("gemini-3.8-live-extended-thinking",))
 )
-DEFAULT_AUTO_SLEEP_SECONDS: int = int(getattr(_proto, "DEFAULT_BRAIN_AUTO_SLEEP_SECONDS", 120))
+DEFAULT_AUTO_SLEEP_SECONDS: int = int(getattr(_proto, "DEFAULT_BRAIN_AUTO_SLEEP_SECONDS", 600))
 MAX_AUDIO_CHUNK_BYTES: int = 256 * 1024       # 单包上行 PCM 上限 256 KiB
 MAX_LOCAL_ASR_BUFFER_BYTES: int = 960 * 1024  # 本地/云端 ASR 最多缓存 30s @ 16kHz 16-bit mono
 BRAIN_AUDIO_INPUT_RATE: int = 16000           # 上行麦克风 16kHz 16-bit mono PCM
@@ -277,7 +277,7 @@ def _fallback_validate_adjust_tilt(args: dict[str, Any]) -> tuple[bool, dict[str
 
 
 def _fallback_validate_switch_phase(args: dict[str, Any]) -> tuple[bool, dict[str, Any], str]:
-    allowed = {"align", "blend", "heart", "fast_cut", "hold"}
+    allowed = {"align", "blend", "heart", "fast_cut", "hold", "resume"}
     phase = str(args.get("phase", "")).strip().lower()
     if phase not in allowed:
         return False, {"phase": phase}, f"非法阶段 {phase!r}，仅允许 {sorted(allowed)}"
@@ -337,6 +337,12 @@ def _validate_ui_action(args: dict[str, Any]) -> tuple[bool, dict[str, Any], str
     action = str(args.get("action", "")).strip().lower()
     target = str(args.get("target", "")).strip().lower()
     reason = str(args.get("reason", "")).strip()[:120]
+    if action == "set_mode" and target == "ops":
+        target = "debug"
+    elif action == "refresh_streams" and not target:
+        target = "all"
+    elif action == "toggle_hud" and not target:
+        target = "toggle"
     allowed_map: dict[str, set[str]] = {
         "set_mode": {"debug", "present"},
         "switch_view": {"live", "blackbox", "arena", "logs"},
@@ -344,6 +350,9 @@ def _validate_ui_action(args: dict[str, Any]) -> tuple[bool, dict[str, Any], str
         "focus_channel": {"head", "left_wrist", "right_wrist", "pc_webcam", "all"},
         "set_theme": {"dark", "light"},
         "reset_delta": {"", "all"},
+        "refresh_streams": {"all", "head", "left_wrist", "right_wrist", "pc_webcam"},
+        "set_brain_channel": {"head", "left_wrist", "right_wrist", "pc_webcam"},
+        "toggle_hud": {"on", "off", "toggle"},
     }
     if action not in allowed_map:
         return False, {"action": action}, f"不支持的界面动作 {action!r}，仅允许 {sorted(allowed_map)}"
@@ -428,23 +437,29 @@ def _build_hub_commander_tools() -> list[FallbackToolSpec]:
         FallbackToolSpec(
             name="ui_action",
             description=(
-                "实时控制指挥舱网页视图：切调试/汇报大屏(set_mode: debug/present)、"
+                "实时控制指挥舱网页视图与视频流：强制重连刷新实时画面(refresh_streams: all/head/left_wrist/right_wrist/pc_webcam)、"
+                "切调试/汇报大屏(set_mode: debug/present)、"
                 "切主页面(switch_view: live/blackbox/arena/logs)、"
                 "放大或恢复三路相机(focus_channel: head/left_wrist/right_wrist/pc_webcam/all)、"
-                "切暗黑/浅色主题(set_theme: dark/light)、归零微调偏置(reset_delta)。"
+                "开关画面HUD标注(toggle_hud: on/off/toggle)、"
+                "切暗黑/浅色主题(set_theme: dark/light)、归零微调偏置(reset_delta)、"
+                "或运行中热切换自身实时看的视频通道(set_brain_channel: head/left_wrist/right_wrist/pc_webcam)。"
             ),
             parameters={
                 "type": "OBJECT",
                 "properties": {
                     "action": {
                         "type": "STRING",
-                        "description": "动作名：set_mode / switch_view / switch_rail_tab / focus_channel / set_theme / reset_delta",
+                        "description": (
+                            "动作名：refresh_streams / set_mode / switch_view / switch_rail_tab / "
+                            "focus_channel / toggle_hud / set_theme / reset_delta / set_brain_channel"
+                        ),
                     },
                     "target": {
                         "type": "STRING",
-                        "description": "动作目标值，如 present / debug / live / blackbox / right_wrist / all / dark / light",
+                        "description": "动作目标值，如 all / present / debug / live / blackbox / head / left_wrist / right_wrist / on / off / dark / light",
                     },
-                    "reason": {"type": "STRING", "description": "简短中文原因"},
+                    "reason": {"type": "STRING", "description": "简短原因"},
                 },
                 "required": ["action"],
             },
@@ -796,6 +811,7 @@ class LiveBrainBridge:
         on_list_skills: Callable[[], dict[str, Any]] | None = None,
         on_run_skill: Callable[[str, dict[str, Any], bool], dict[str, Any]] | None = None,
         on_stop_skill: Callable[[str], dict[str, Any]] | None = None,
+        on_scheduler_status: Callable[[], dict[str, Any]] | None = None,
         session_factory: Callable[[dict[str, Any]], Any] | None = None,
         default_provider: str | None = None,
         openai_base_url: str | None = None,
@@ -810,6 +826,7 @@ class LiveBrainBridge:
         self._on_list_skills = on_list_skills
         self._on_run_skill = on_run_skill
         self._on_stop_skill = on_stop_skill
+        self._on_scheduler_status = on_scheduler_status
         self._session_factory = session_factory  # 允许单测注入 Mock Gemini Live 会话工厂
         self._probe_mod = _load_probe_module(self.repo_root)
         self._sdk_installed = _check_genai_sdk()
@@ -889,6 +906,13 @@ class LiveBrainBridge:
         self._roi: tuple[float, float, float, float] | None = None
         self._max_seconds = float(DEFAULT_AUTO_SLEEP_SECONDS)
         self._started_mono = 0.0
+        self._last_activity_mono = 0.0
+        self._deadline_mono = 0.0
+        self._hard_deadline_mono = 0.0
+        self._idle_keepalive_enabled = False
+        self._reconnecting = False
+        self._reconnect_count = 0
+        self._tool_worker_tid: int | None = None
         self._started_at: str | None = None
         self._frames_sent = 0
         self._audio_seq = 0
@@ -926,11 +950,72 @@ class LiveBrainBridge:
         on_list_skills: Callable[[], dict[str, Any]] | None = None,
         on_run_skill: Callable[[str, dict[str, Any], bool], dict[str, Any]] | None = None,
         on_stop_skill: Callable[[str], dict[str, Any]] | None = None,
+        on_scheduler_status: Callable[[], dict[str, Any]] | None = None,
     ) -> None:
         """注入调度器技能查询/启动/优雅停机回调，使 AI 大脑可通过语音或文本控制指挥舱任务。"""
         self._on_list_skills = on_list_skills
         self._on_run_skill = on_run_skill
         self._on_stop_skill = on_stop_skill
+        if on_scheduler_status is not None:
+            self._on_scheduler_status = on_scheduler_status
+
+    def switch_channel(self, channel: str | None) -> dict[str, Any]:
+        """运行中无缝热切换视觉监督通道（如 head <-> left_wrist），不断麦、不重连大脑会话。"""
+        ch = validate_safe_id(channel or "head", "channel", is_channel=True)
+        with self._lock:
+            prev = self._channel
+            self._channel = ch
+            running = self._running
+        if prev != ch:
+            self._touch_activity("switch_channel")
+            self.state.record_system_event(
+                level="info",
+                title=f"Live 大脑视角已切换：{prev} → {ch}",
+                reason="运行中热切换视频输入通道（语音连接保持不断）。" if running else "已更新默认监督通道。",
+                source="brain",
+            )
+            self.state.publish("brain", self.get_status())
+        return {"ok": True, "prev_channel": prev, "channel": ch, "running": running, "brain": self.get_status()}
+
+    def _has_running_job(self) -> bool:
+        if self._on_scheduler_status is None:
+            return False
+        try:
+            st = self._on_scheduler_status()
+            return bool(isinstance(st, dict) and st.get("running_job"))
+        except Exception:
+            return False
+
+    def _touch_activity(self, reason: str = "", *, min_extend_s: float | None = None) -> None:
+        """在启用活跃续期时顺延空闲休眠截止线（受硬顶保护，避免交互或任务进行中意外断麦）。"""
+        now = time.monotonic()
+        with self._lock:
+            self._last_activity_mono = now
+            if not self._running or not self._idle_keepalive_enabled:
+                return
+            extend_s = float(min_extend_s) if min_extend_s is not None else float(self._max_seconds)
+            candidate = now + max(10.0, extend_s)
+            if self._hard_deadline_mono > 0:
+                candidate = min(candidate, self._hard_deadline_mono)
+            if candidate > self._deadline_mono:
+                self._deadline_mono = candidate
+
+    def _current_deadline(self) -> float:
+        has_job = self._has_running_job()
+        now = time.monotonic()
+        with self._lock:
+            if self._running and self._idle_keepalive_enabled and has_job:
+                # 任务运行期间至少保持 90s 缓冲，避免运行到一半大脑突然休眠
+                floor_dl = now + min(90.0, max(30.0, self._max_seconds))
+                if self._hard_deadline_mono > 0:
+                    floor_dl = min(floor_dl, self._hard_deadline_mono)
+                if floor_dl > self._deadline_mono:
+                    self._deadline_mono = floor_dl
+            if self._deadline_mono > 0:
+                return self._deadline_mono
+            if self._started_mono > 0:
+                return self._started_mono + self._max_seconds
+            return now
 
     @staticmethod
     def _has_api_key() -> bool:
@@ -1155,11 +1240,12 @@ class LiveBrainBridge:
     def get_status(self) -> dict[str, Any]:
         api_key_ok = self._has_api_key()
         openai_key_ok = self._has_openai_api_key()
+        cur_deadline = self._current_deadline()
         with self._lock:
             running = self._running
             remaining = 0.0
             if running and self._started_mono > 0:
-                remaining = max(0.0, round(self._max_seconds - (time.monotonic() - self._started_mono), 1))
+                remaining = max(0.0, round(cur_deadline - time.monotonic(), 1))
             first_list = list(self._first_latencies)
             tool_list = list(self._tool_latencies)
             ingest_list = list(self._frame_ingest_latencies)
@@ -1219,6 +1305,9 @@ class LiveBrainBridge:
                 "roi": list(self._roi) if self._roi else None,
                 "max_seconds": int(self._max_seconds),
                 "remaining_seconds": remaining,
+                "idle_keepalive": self._idle_keepalive_enabled,
+                "reconnecting": self._reconnecting,
+                "reconnect_count": self._reconnect_count,
                 "started_at": self._started_at,
                 "frames_sent": self._frames_sent,
                 "voice_enabled": voice_supported,
@@ -1311,8 +1400,14 @@ class LiveBrainBridge:
             max_seconds = float(raw_max_s)
         except (TypeError, ValueError):
             raise Problem(400, "max_seconds 必须为数值") from None
-        if not math.isfinite(max_seconds) or not (2.0 <= max_seconds <= 600.0):
-            raise Problem(400, "max_seconds 必须在 [2, 600] 秒范围内")
+        if not math.isfinite(max_seconds) or not (2.0 <= max_seconds <= 1800.0):
+            raise Problem(400, "max_seconds 必须在 [2, 1800] 秒范围内")
+
+        if "idle_keepalive" in cfg and cfg["idle_keepalive"] is not None:
+            idle_keepalive = bool(cfg["idle_keepalive"])
+        else:
+            # 正常运行时（>=60s）自动启用活跃续期防中途断麦；短时长（如自动化测试 2.5s）保持严格硬超时
+            idle_keepalive = max_seconds >= 60.0
 
         raw_watch = cfg.get("watch_interval_s", self._watch_interval_s)
         try:
@@ -1461,7 +1556,18 @@ class LiveBrainBridge:
             self._fps = round(fps, 2)
             self._roi = roi
             self._max_seconds = max_seconds
-            self._started_mono = time.monotonic()
+            now_mono = time.monotonic()
+            self._started_mono = now_mono
+            self._last_activity_mono = now_mono
+            self._idle_keepalive_enabled = idle_keepalive
+            self._deadline_mono = now_mono + max_seconds
+            self._hard_deadline_mono = (
+                now_mono + max(max_seconds * 3.0, 3600.0)
+                if idle_keepalive
+                else (now_mono + max_seconds)
+            )
+            self._reconnecting = False
+            self._reconnect_count = 0
             self._started_at = _now_iso()
             self._frames_sent = 0
             self._audio_seq = 0
@@ -1522,7 +1628,14 @@ class LiveBrainBridge:
         self.state.record_system_event(
             level="info",
             title=f"Live 视觉大脑已启动 ({active_provider} / {model})",
-            reason=f"监督通道={channel} | {fps} fps | 防空烧自动休眠={int(max_seconds)}s",
+            reason=(
+                f"监督通道={channel} | {fps} fps | "
+                + (
+                    f"空闲防空烧={int(max_seconds)}s（对话/任务活跃时自动续期）"
+                    if idle_keepalive
+                    else f"防空烧自动休眠={int(max_seconds)}s"
+                )
+            ),
             source="brain",
         )
         status = self.get_status()
@@ -1566,11 +1679,20 @@ class LiveBrainBridge:
                 loop.call_soon_threadsafe(stop_ev.set)
             except RuntimeError:
                 pass
-        if wait_timeout > 0 and thread is not None and thread.is_alive() and thread is not threading.current_thread():
+        tid_self = threading.get_ident()
+        in_tool_worker = self._tool_worker_tid is not None and tid_self == self._tool_worker_tid
+        if (
+            wait_timeout > 0
+            and thread is not None
+            and thread.is_alive()
+            and thread is not threading.current_thread()
+            and not in_tool_worker
+        ):
             thread.join(timeout=float(wait_timeout))
 
         with self._lock:
             self._running = False
+            self._reconnecting = False
             self._active_session = None
             self._local_cmd_queue = None
             self._local_cancel_ev = None
@@ -1599,8 +1721,18 @@ class LiveBrainBridge:
             raise Problem(400, "16-bit mono PCM 音频字节长度必须为偶数")
 
         with self._lock:
-            if not self._running or self._loop is None or self._active_session is None:
+            if not self._running or self._loop is None:
                 raise Problem(409, "Live 视觉大脑当前未运行，请先启动后再发送语音")
+            if self._active_session is None:
+                if self._reconnecting:
+                    return {
+                        "ok": True,
+                        "reconnecting": True,
+                        "bytes": 0,
+                        "end": bool(end_of_stream),
+                        "sample_rate": BRAIN_AUDIO_INPUT_RATE,
+                    }
+                raise Problem(409, "Live 视觉大脑会话尚未就绪，请稍候再发送语音")
             active_prov = self._active_provider
             asr_url = self._local_asr_url
             loop = self._loop
@@ -1696,6 +1828,8 @@ class LiveBrainBridge:
             if pcm_bytes:
                 self._audio_chunks_sent += 1
                 self._audio_bytes_sent += len(pcm_bytes)
+        if pcm_bytes and _bp.compute_pcm16_rms(pcm_bytes) >= 0.012:
+            self._touch_activity("voice_pcm")
         return {
             "ok": True,
             "bytes": len(pcm_bytes),
@@ -1810,6 +1944,7 @@ class LiveBrainBridge:
         if _bp.is_fast_estop_text(clean):
             return self._trigger_fast_local_estop(clean, record_user_entry=record_user_entry)
 
+        self._touch_activity("user_command")
         if interrupt:
             self._emit_brain_audio_clear("user_interrupt")
 
@@ -1899,6 +2034,7 @@ class LiveBrainBridge:
                 ready_ev.set()
             with self._lock:
                 self._running = False
+                self._reconnecting = False
                 self._active_session = None
                 self._loop = None
                 self._stop_async = None
@@ -1978,7 +2114,7 @@ class LiveBrainBridge:
             and not stop_ev.is_set()
             and opts.get("fallback_to_gemini")
             and self._gemini_ready()
-            and time.monotonic() < deadline - 0.5
+            and time.monotonic() < self._current_deadline() - 0.5
         ):
             gemini_model = _GEMINI_BASE_MODELS[0]
             with self._lock:
@@ -2015,62 +2151,166 @@ class LiveBrainBridge:
         roi: tuple[float, float, float, float] | None = opts["roi"]
         max_seconds: float = opts["max_seconds"]
         initial_prompt: str | None = opts["prompt"]
+        allow_auto_reconnect = self._session_factory is None
+        consecutive_reconnects = 0
+        max_consecutive_reconnects = 3
+        first_prompt_sent = False
 
-        t0 = time.monotonic()
-        async with self._make_session_context(opts, tools) as session:
-            conn_ms = round((time.monotonic() - t0) * 1000.0, 1)
-            with self._lock:
-                self._active_session = session
-                self._connect_ms = conn_ms
-            self.state.publish("brain", self.get_status())
+        while not stop_ev.is_set():
+            cur_deadline = self._current_deadline()
+            if time.monotonic() >= cur_deadline:
+                with self._lock:
+                    self._stop_reason = f"达到防空烧自动休眠时限 ({int(max_seconds)}s)"
+                self.state.record_system_event(
+                    level="info",
+                    title="Live 视觉大脑自动休眠",
+                    reason=(
+                        f"已连续空闲超过 {int(max_seconds)}s（或达到单次最长运行上限），自动断开以防空烧额度。"
+                        if self._idle_keepalive_enabled
+                        else f"已达到最大连续运行时间 {int(max_seconds)}s，自动断开以防空烧额度。"
+                    ),
+                    source="brain",
+                )
+                stop_ev.set()
+                break
 
-            recv_task = asyncio.create_task(self._receiver_loop(session, guard, channel, roi, stop_ev))
+            t0 = time.monotonic()
+            session_opened_mono = 0.0
             try:
-                interval = 1.0 / max(0.2, fps)
-                last_seq = -1
-                last_push_mono = 0.0
-                first_prompt_sent = False
+                async with self._make_session_context(opts, tools) as session:
+                    session_opened_mono = time.monotonic()
+                    conn_ms = round((session_opened_mono - t0) * 1000.0, 1)
+                    with self._lock:
+                        self._active_session = session
+                        self._connect_ms = conn_ms
+                        self._reconnecting = False
+                    self.state.publish("brain", self.get_status())
 
-                while not stop_ev.is_set():
-                    now = time.monotonic()
-                    if now >= deadline:
-                        with self._lock:
-                            self._stop_reason = f"达到防空烧自动休眠时限 ({int(max_seconds)}s)"
-                        self.state.record_system_event(
-                            level="info",
-                            title="Live 视觉大脑自动休眠",
-                            reason=f"已达到最大连续运行时间 {int(max_seconds)}s，自动断开以防空烧额度。",
-                            source="brain",
-                        )
-                        stop_ev.set()
-                        break
-
-                    jpeg, seq, _ = self.state.get_latest_frame(channel)
-                    if jpeg is not None and (seq != last_seq or (now - last_push_mono) >= 3.0):
-                        processed = preprocess_jpeg_for_brain(jpeg, roi=roi, max_width=640, jpeg_quality=80)
-                        await self._send_video_frame(session, processed)
-                        last_seq = seq
-                        last_push_mono = now
-                        with self._lock:
-                            self._frames_sent += 1
-                        if not first_prompt_sent:
-                            first_prompt_sent = True
-                            prompt = initial_prompt or (
-                                f"我现在接入了机器人 {channel} 通道的实时画面，请你用简短中文描述观察到的目标位置，"
-                                "并调用 report_visual_state 与必要的安全微调工具。"
-                            )
-                            await self._async_send_prompt(session, prompt, interrupt=False)
-
-                    # 短步长休眠以便毫秒级响应 stop_ev
-                    sleep_target = min(interval, max(0.05, deadline - time.monotonic()))
+                    recv_task = asyncio.create_task(self._receiver_loop(session, guard, channel, roi, stop_ev))
                     try:
-                        await asyncio.wait_for(stop_ev.wait(), timeout=sleep_target)
+                        interval = 1.0 / max(0.2, fps)
+                        last_seq = -1
+                        last_pushed_channel = channel
+                        last_push_mono = 0.0
+                        need_reconnect = False
+
+                        while not stop_ev.is_set():
+                            now = time.monotonic()
+                            cur_deadline = self._current_deadline()
+                            if now >= cur_deadline:
+                                with self._lock:
+                                    self._stop_reason = f"达到防空烧自动休眠时限 ({int(max_seconds)}s)"
+                                self.state.record_system_event(
+                                    level="info",
+                                    title="Live 视觉大脑自动休眠",
+                                    reason=(
+                                        f"已连续空闲超过 {int(max_seconds)}s（或达到单次最长运行上限），自动断开以防空烧额度。"
+                                        if self._idle_keepalive_enabled
+                                        else f"已达到最大连续运行时间 {int(max_seconds)}s，自动断开以防空烧额度。"
+                                    ),
+                                    source="brain",
+                                )
+                                stop_ev.set()
+                                break
+
+                            # 仅在真实云端 WS 模式下，检测接收协程提前断开并触发无感重连（不干扰 Mock 单测）
+                            if allow_auto_reconnect and recv_task.done():
+                                need_reconnect = True
+                                break
+
+                            if allow_auto_reconnect and (now - session_opened_mono) >= 15.0:
+                                consecutive_reconnects = 0
+
+                            with self._lock:
+                                active_channel = self._channel
+                            if active_channel != last_pushed_channel:
+                                last_seq = -1
+                                last_push_mono = 0.0
+                                last_pushed_channel = active_channel
+
+                            jpeg, seq, _ = self.state.get_latest_frame(active_channel)
+                            if jpeg is not None and (seq != last_seq or (now - last_push_mono) >= 3.0):
+                                processed = preprocess_jpeg_for_brain(jpeg, roi=roi, max_width=640, jpeg_quality=80)
+                                await asyncio.wait_for(self._send_video_frame(session, processed), timeout=8.0)
+                                last_seq = seq
+                                last_push_mono = now
+                                with self._lock:
+                                    self._frames_sent += 1
+                                if not first_prompt_sent:
+                                    first_prompt_sent = True
+                                    prompt = initial_prompt or (
+                                        f"我现在接入了机器人 {active_channel} 通道的实时画面，请你用简短中文描述观察到的目标位置，"
+                                        "并调用 report_visual_state 与必要的安全微调工具。"
+                                    )
+                                    await self._async_send_prompt(session, prompt, interrupt=False)
+
+                            # 短步长休眠以便毫秒级响应 stop_ev
+                            sleep_target = min(interval, max(0.05, self._current_deadline() - time.monotonic()))
+                            try:
+                                await asyncio.wait_for(stop_ev.wait(), timeout=sleep_target)
+                            except asyncio.TimeoutError:
+                                pass
+                    finally:
+                        recv_task.cancel()
+                        await asyncio.gather(recv_task, return_exceptions=True)
+
+                if stop_ev.is_set() or not allow_auto_reconnect:
+                    break
+                if need_reconnect:
+                    if time.monotonic() >= self._current_deadline() - 5.0:
+                        break
+                    consecutive_reconnects += 1
+                    if consecutive_reconnects > max_consecutive_reconnects:
+                        raise RuntimeError("Gemini Live 云端连接连续中断超过上限，已停止自动续接")
+                    with self._lock:
+                        self._active_session = None
+                        self._reconnecting = True
+                        self._reconnect_count += 1
+                        rc = self._reconnect_count
+                    self.state.record_system_event(
+                        level="info",
+                        title=f"Gemini Live 会话自然断开，正在自动无感续接 (第 {rc} 次)",
+                        reason="云端实时连接超时或瞬断，系统将自动重建会话并保持麦克风在线。",
+                        source="brain",
+                    )
+                    self.state.publish("brain", self.get_status())
+                    try:
+                        await asyncio.wait_for(stop_ev.wait(), timeout=1.2)
                     except asyncio.TimeoutError:
                         pass
-            finally:
-                stop_ev.set()
-                recv_task.cancel()
-                await asyncio.gather(recv_task, return_exceptions=True)
+                    continue
+                break
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                if (
+                    stop_ev.is_set()
+                    or not allow_auto_reconnect
+                    or time.monotonic() >= self._current_deadline() - 5.0
+                ):
+                    raise
+                if session_opened_mono > 0 and (time.monotonic() - session_opened_mono) >= 15.0:
+                    consecutive_reconnects = 0
+                consecutive_reconnects += 1
+                if consecutive_reconnects > max_consecutive_reconnects:
+                    raise
+                with self._lock:
+                    self._active_session = None
+                    self._reconnecting = True
+                    self._reconnect_count += 1
+                    self._last_error = f"{type(exc).__name__}: {exc}"
+                    rc = self._reconnect_count
+                self.state.record_system_event(
+                    level="warn",
+                    title=f"Gemini Live 连接波动，正在自动续接 (第 {rc} 次)",
+                    reason=str(exc)[:220],
+                    source="brain",
+                )
+                self.state.publish("brain", self.get_status())
+                try:
+                    await asyncio.wait_for(stop_ev.wait(), timeout=1.5)
+                except asyncio.TimeoutError:
+                    pass
 
     def _build_local_system_prompt(self, *, mode: str = "watch", provider_label: str = "OpenAI 兼容视觉大脑") -> str:
         safe_skills = self._safe_skill_ids_for_local()
@@ -2133,29 +2373,38 @@ class LiveBrainBridge:
 
         interval = 1.0 / max(0.2, fps)
         last_seq = -1
+        last_pushed_channel = channel
         last_watch_seq = -1
         last_watch_mono = 0.0
         last_sample_mono = 0.0
 
         while not stop_ev.is_set():
             now = time.monotonic()
-            if now >= deadline:
+            if now >= self._current_deadline():
                 with self._lock:
                     self._stop_reason = f"达到防空烧自动休眠时限 ({int(max_seconds)}s)"
                 self.state.record_system_event(
                     level="info",
                     title=f"{'OpenAI' if is_cloud_openai else '本地'}视觉大脑自动休眠",
-                    reason=f"已达到最大连续运行时间 {int(max_seconds)}s，自动休眠释放算力与额度。",
+                    reason=f"已达到最大连续空闲/运行时间 {int(max_seconds)}s，自动休眠释放算力与额度。",
                     source="brain",
                 )
                 stop_ev.set()
                 return None
 
+            with self._lock:
+                active_channel = self._channel
+            if active_channel != last_pushed_channel:
+                last_seq = -1
+                last_watch_seq = -1
+                frame_ring.clear()
+                last_pushed_channel = active_channel
+
             # 1. 按 fps 抽帧维护最近 2 帧滑动环缓冲
             if now - last_sample_mono >= interval:
                 last_sample_mono = now
                 t_ing0 = time.monotonic()
-                jpeg, seq, _ = self.state.get_latest_frame(channel)
+                jpeg, seq, _ = self.state.get_latest_frame(active_channel)
                 if jpeg is not None and seq != last_seq:
                     processed = preprocess_jpeg_for_brain(jpeg, roi=roi, max_width=640, jpeg_quality=80)
                     frame_ring.append(processed)
@@ -2176,7 +2425,7 @@ class LiveBrainBridge:
             elif frame_ring and last_seq != last_watch_seq and (now - last_watch_mono) >= watch_interval:
                 task_mode = "watch"
                 prompt_text = initial_prompt or (
-                    f"请根据最新 {len(frame_ring)} 帧 {channel} 画面，简短中文汇报目标状态并按需调用 1 个安全工具。"
+                    f"请根据最新 {len(frame_ring)} 帧 {active_channel} 画面，简短中文汇报目标状态并按需调用 1 个安全工具。"
                 )
 
             if task_mode is not None:
@@ -2235,17 +2484,18 @@ class LiveBrainBridge:
 
                     speech, calls = _bp.parse_local_structured_reply(result.get("text", ""), max_tools=max_tools)
                     if speech:
-                        self._publish_transcript(channel, speech, roi=roi)
+                        self._publish_transcript(active_channel, speech, roi=roi)
 
                     for call_dict in calls:
                         if total_ms is not None:
                             with self._lock:
                                 self._tool_latencies.append(float(total_ms))
-                        self._execute_single_tool_call(
+                        await asyncio.to_thread(
+                            self._execute_single_tool_call,
                             tool_name=call_dict["name"],
                             raw_args=call_dict.get("args") or {},
                             guard=guard,
-                            channel=channel,
+                            channel=active_channel,
                             roi=roi,
                             last_merged_transcript=speech,
                             lat_ms=total_ms,
@@ -2285,7 +2535,7 @@ class LiveBrainBridge:
                             self._local_cancel_ev = None
 
             # 3. 轻量等待（有新指令或停机信号时立即唤醒）
-            wait_s = min(0.08, max(0.02, deadline - time.monotonic()))
+            wait_s = min(0.08, max(0.02, self._current_deadline() - time.monotonic()))
             try:
                 await asyncio.wait_for(stop_ev.wait(), timeout=wait_s)
             except asyncio.TimeoutError:
@@ -2383,24 +2633,31 @@ class LiveBrainBridge:
 
         interval = 1.0 / max(0.2, fps)
         last_seq = -1
+        last_pushed_channel = channel
         first_sent = False
         fallback_reason: str | None = None
         try:
             while not stop_ev.is_set() and not sse_stop.is_set():
                 now = time.monotonic()
-                if now >= deadline:
+                if now >= self._current_deadline():
                     with self._lock:
                         self._stop_reason = f"达到防空烧自动休眠时限 ({int(max_seconds)}s)"
                     self.state.record_system_event(
                         level="info",
                         title="ov-streaming 盯屏大脑自动休眠",
-                        reason=f"已达到最大连续运行时间 {int(max_seconds)}s，自动释放会话槽位。",
+                        reason=f"已达到最大连续空闲/运行时间 {int(max_seconds)}s，自动释放会话槽位。",
                         source="brain",
                     )
                     stop_ev.set()
                     break
 
-                jpeg, seq, _ = self.state.get_latest_frame(channel)
+                with self._lock:
+                    active_channel = self._channel
+                if active_channel != last_pushed_channel:
+                    last_seq = -1
+                    last_pushed_channel = active_channel
+
+                jpeg, seq, _ = self.state.get_latest_frame(active_channel)
                 if jpeg is not None and seq != last_seq:
                     processed = preprocess_jpeg_for_brain(jpeg, roi=roi, max_width=640, jpeg_quality=80)
                     rel_ts = max(0.0, now - start_mono)
@@ -2436,7 +2693,7 @@ class LiveBrainBridge:
                             stop_ev.set()
                             break
 
-                sleep_target = min(interval, max(0.05, deadline - time.monotonic()))
+                sleep_target = min(interval, max(0.05, self._current_deadline() - time.monotonic()))
                 try:
                     await asyncio.wait_for(stop_ev.wait(), timeout=sleep_target)
                 except asyncio.TimeoutError:
@@ -2570,6 +2827,7 @@ class LiveBrainBridge:
                     if content is not None:
                         in_tr = getattr(content, "input_transcription", None)
                         if in_tr and getattr(in_tr, "text", None):
+                            self._touch_activity("input_transcription")
                             input_buf.append(str(in_tr.text))
                             if getattr(in_tr, "finished", False):
                                 _flush_input_transcript()
@@ -2599,6 +2857,7 @@ class LiveBrainBridge:
                         out_tr = getattr(content, "output_transcription", None)
                         if out_tr and getattr(out_tr, "text", None):
                             _flush_input_transcript()
+                            self._touch_activity("output_transcription")
                             turn_buf.append(str(out_tr.text))
                             self._record_first_latency(now)
 
@@ -2638,17 +2897,22 @@ class LiveBrainBridge:
                                 with self._lock:
                                     self._tool_latencies.append(lat_ms)
 
-                            verdict, applied_delta, extra_result = self._execute_single_tool_call(
+                            with self._lock:
+                                cur_ch = self._channel
+                            verdict, applied_delta, extra_result = await asyncio.to_thread(
+                                self._execute_single_tool_call,
                                 tool_name=call.name,
                                 raw_args=getattr(call, "args", None),
                                 guard=guard,
-                                channel=channel,
+                                channel=cur_ch,
                                 roi=roi,
                                 last_merged_transcript=last_merged_transcript,
                                 lat_ms=lat_ms,
                                 is_local_provider=False,
-                                audio_buf=audio_buf,
+                                audio_buf=None,
                             )
+                            if call.name == "estop" and verdict.get("allowed"):
+                                audio_buf.clear()
 
                             responses.append(
                                 self._make_tool_response(
@@ -2693,6 +2957,39 @@ class LiveBrainBridge:
         command_text: str = "",
     ) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any] | None]:
         """统一工具护栏评估与执行器（全引擎共享 6 方向符号防反转，且对本地模型强制禁止真机越权）。"""
+        prev_tid = self._tool_worker_tid
+        self._tool_worker_tid = threading.get_ident()
+        try:
+            return self._execute_single_tool_call_impl(
+                tool_name=tool_name,
+                raw_args=raw_args,
+                guard=guard,
+                channel=channel,
+                roi=roi,
+                last_merged_transcript=last_merged_transcript,
+                lat_ms=lat_ms,
+                is_local_provider=is_local_provider,
+                audio_buf=audio_buf,
+                command_text=command_text,
+            )
+        finally:
+            self._tool_worker_tid = prev_tid
+
+    def _execute_single_tool_call_impl(
+        self,
+        *,
+        tool_name: str,
+        raw_args: dict[str, Any] | None,
+        guard: Any,
+        channel: str,
+        roi: tuple[float, float, float, float] | None,
+        last_merged_transcript: str,
+        lat_ms: float | None,
+        is_local_provider: bool,
+        audio_buf: bytearray | None = None,
+        command_text: str = "",
+    ) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any] | None]:
+        self._touch_activity(f"tool:{tool_name}")
         args_in = dict(raw_args or {})
         sign_guard_note: str | None = None
         if is_local_provider and "confirm_hardware" in args_in:
@@ -2750,6 +3047,12 @@ class LiveBrainBridge:
                     source=brain_src,
                     reason=tool_reason,
                 )
+                if self._on_scheduler_status is not None and not self._has_running_job():
+                    extra_result = {
+                        "no_running_job": True,
+                        "hint": "当前没有运行中的任务（上一任务已结束退出），如需启动新任务请调用 run_skill。",
+                    }
+                    verdict["guard_note"] = "已写入阶段标记（当前无运行中任务，已提示模型按需启动新任务）"
             elif tool_name == "estop":
                 applied_delta = self.state.apply_control_delta(
                     estop=True,
@@ -2788,6 +3091,8 @@ class LiveBrainBridge:
                         source=brain_src,
                         reason=tool_reason or "AI 语音归零微调偏置",
                     )
+                elif act == "set_brain_channel" and tgt:
+                    self.switch_channel(tgt)
                 ui_payload = {
                     "action": act,
                     "target": tgt,
