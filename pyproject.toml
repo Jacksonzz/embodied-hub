@@ -10,7 +10,7 @@ readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
 authors = [
-  { name = "Embodied Hub Contributors" },
+  { name = "Jacksonzz" },
 ]
 keywords = [
   "robotics",
@@ -51,9 +51,9 @@ dev = ["pytest>=8.0.0", "pillow>=10.0.0"]
 embodied-hub = "embodied_hub.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/your-org/embodied-hub"
-Documentation = "https://github.com/your-org/embodied-hub#readme"
-Issues = "https://github.com/your-org/embodied-hub/issues"
+Homepage = "https://github.com/Jacksonzz/embodied-hub"
+Documentation = "https://github.com/Jacksonzz/embodied-hub#readme"
+Issues = "https://github.com/Jacksonzz/embodied-hub/issues"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

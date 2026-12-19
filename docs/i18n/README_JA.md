@@ -28,7 +28,7 @@
 ## 10秒クイックスタート（実機不要）
 
 ```bash
-git clone https://github.com/your-org/embodied-hub.git
+git clone https://github.com/Jacksonzz/embodied-hub.git
 cd embodied-hub
 pip install -e ".[vision]"
 

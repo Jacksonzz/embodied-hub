@@ -16,7 +16,7 @@ Before submitting a pull request, please keep these core principles in mind:
 ## Development Setup
 
 ```bash
-git clone https://github.com/your-org/embodied-hub.git
+git clone https://github.com/Jacksonzz/embodied-hub.git
 cd embodied-hub
 pip install -e ".[dev]"
 ```

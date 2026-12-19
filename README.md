@@ -87,7 +87,7 @@ flowchart LR
 ## 10-Second Quick Start (No Robot Required)
 
 ```bash
-git clone https://github.com/your-org/embodied-hub.git
+git clone https://github.com/Jacksonzz/embodied-hub.git
 cd embodied-hub
 
 # Core install has ZERO third-party dependencies.

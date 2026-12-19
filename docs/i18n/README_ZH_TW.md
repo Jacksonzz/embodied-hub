@@ -17,7 +17,7 @@
 ## 10 秒零硬體快速體驗
 
 ```bash
-git clone https://github.com/your-org/embodied-hub.git
+git clone https://github.com/Jacksonzz/embodied-hub.git
 cd embodied-hub
 pip install -e ".[vision]"
 embodied-hub serve --with-demo

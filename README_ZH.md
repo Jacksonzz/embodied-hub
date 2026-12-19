@@ -48,7 +48,7 @@
 ## 10 秒零硬件快速体验
 
 ```bash
-git clone https://github.com/your-org/embodied-hub.git
+git clone https://github.com/Jacksonzz/embodied-hub.git
 cd embodied-hub
 
 # 核心运行 0 第三方依赖；附加 [vision] (Pillow) 可在演示模式渲染高清三视角模拟画面
