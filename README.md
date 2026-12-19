@@ -5,8 +5,9 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](pyproject.toml)
 [![Dependencies](https://img.shields.io/badge/Core_Dependencies-0_(stdlib_only)-10b981.svg)](pyproject.toml)
+[![Languages](https://img.shields.io/badge/i18n-EN_%7C_简中_%7C_繁中_%7C_日本語_%7C_한국어_%7C_DE-8b5cf6.svg)](README.md)
 
-English | [简体中文](README_ZH.md)
+**English** | [简体中文](README_ZH.md) | [繁體中文](docs/i18n/README_ZH_TW.md) | [日本語](docs/i18n/README_JA.md) | [한국어](docs/i18n/README_KO.md) | [Deutsch](docs/i18n/README_DE.md)
 
 ---
 
@@ -26,7 +27,7 @@ Deploying Vision-Language-Action (VLA) models, MuJoCo simulations, or bimanual m
 - **Single-Screen 100vh Mission Cockpit (`embodied-hub serve`)**
   - Adaptive multi-camera MJPEG video wall (`head`, `left_wrist`, `right_wrist`, plus browser `pc_webcam` 4th view) with real-time HUD overlays (bounding boxes, points, servo arrows).
   - Live step progress timeline, 6-card telemetry sparklines, diagnostic snapshot lightbox, blackbox session replay, offline arena replay, and built-in robot log analyzer.
-  - Dark / light themes and Debug / Presentation full-screen modes.
+  - Dark / light themes, Debug / Presentation full-screen modes, and **6-language instant Web UI i18n** (`EN`, `简体中文`, `繁體中文`, `日本語`, `한국어`, `Deutsch`) with browser auto-detection.
 - **4 Industrial Safety Locks**
   1. **Observer vs. Operator Auth (Read-Only by Default)**: Viewers watch safely; control endpoints require `X-Hub-Operator-Token`.
   2. **Global Mutual Exclusion Lock**: At most one managed task executes at a time (`409 Conflict` otherwise).

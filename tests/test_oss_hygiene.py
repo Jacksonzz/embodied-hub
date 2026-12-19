@@ -304,6 +304,57 @@ class OpenAIProviderAndOssTestCase(unittest.TestCase):
 
         self.assertEqual(violations, [], f"发现不应出现在开源仓库中的敏感/内部字符串: {violations}")
 
+    def test_multilingual_i18n_parity_and_docs(self) -> None:
+        """校验 6 语前端词典 key 100% 对齐、index.html 引用零缺失，以及 6 份多语言 README 齐全。"""
+        expected_readmes = [
+            REPO_ROOT / "README.md",
+            REPO_ROOT / "README_ZH.md",
+            REPO_ROOT / "docs" / "i18n" / "README_ZH_TW.md",
+            REPO_ROOT / "docs" / "i18n" / "README_JA.md",
+            REPO_ROOT / "docs" / "i18n" / "README_KO.md",
+            REPO_ROOT / "docs" / "i18n" / "README_DE.md",
+        ]
+        for path in expected_readmes:
+            self.assertTrue(path.is_file(), f"缺少多语言文档: {path}")
+            self.assertGreater(path.stat().st_size, 800, f"文档内容过短: {path}")
+
+        i18n_js = (SRC_ROOT / "embodied_hub" / "static" / "i18n.js").read_text(encoding="utf-8")
+        index_html = (SRC_ROOT / "embodied_hub" / "static" / "index.html").read_text(encoding="utf-8")
+
+        # 提取各语言块中的 key 集合（格式如 `      key_name: "...",`）
+        locale_blocks = re.split(r'\n    (?:"?(en|zh-CN|zh-TW|ja|ko|de)"?):\s*\{', i18n_js)
+        parsed_locales: dict[str, set[str]] = {}
+        for i in range(1, len(locale_blocks) - 1, 2):
+            loc = locale_blocks[i]
+            body = locale_blocks[i + 1].split("\n    },", 1)[0]
+            keys = set(re.findall(r"^\s+([a-z0-9_]+):\s*\"", body, flags=re.MULTILINE))
+            parsed_locales[loc] = keys
+
+        self.assertEqual(set(parsed_locales.keys()), {"en", "zh-CN", "zh-TW", "ja", "ko", "de"})
+        base_keys = parsed_locales["en"]
+        self.assertGreater(len(base_keys), 80)
+        for loc, keys in parsed_locales.items():
+            self.assertEqual(keys, base_keys, f"语言 {loc} 词典 key 与 en 不一致，差集: {keys ^ base_keys}")
+
+        html_keys = set(re.findall(r'data-i18n(?:-[a-z]+)?="([a-z0-9_]+)"', index_html))
+        missing = html_keys - base_keys
+        self.assertEqual(missing, set(), f"index.html 中引用了未定义的 i18n key: {missing}")
+
+        # 验证 /static/i18n.js 通过内置静态服务正常托管
+        self.server = create_server(bind="127.0.0.1", port=0, blackbox_dir=self.tmpdir / "bb_i18n", operator_token=self.op_token)
+        self._srv_thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
+        self._srv_thread.start()
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5.0)
+        try:
+            conn.request("GET", "/static/i18n.js")
+            resp = conn.getresponse()
+            body = resp.read()
+            self.assertEqual(resp.status, 200)
+            self.assertIn("javascript", (resp.getheader("Content-Type") or "").lower())
+            self.assertIn(b"HubI18n", body)
+        finally:
+            conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

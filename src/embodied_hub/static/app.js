@@ -8,6 +8,7 @@
   const STORAGE_THEME = "embodied_hub_theme";
   const STORAGE_MODE = "embodied_hub_mode";
   const STORAGE_TOKEN = "embodied_hub_operator_token";
+  const tr = (key, fallback) => (window.HubI18n ? window.HubI18n.t(key, fallback) : fallback);
 
   const ICON_MOON = '<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M16.5 11.8A6.8 6.8 0 0 1 8.2 3.5a6.8 6.8 0 1 0 8.3 8.3Z"/></svg>';
   const ICON_SUN = '<svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"/></svg>';
@@ -269,7 +270,7 @@
     document.documentElement.dataset.theme = app.theme;
     try { localStorage.setItem(STORAGE_THEME, app.theme); } catch (_) {}
     $("theme-icon").innerHTML = app.theme === "dark" ? ICON_MOON : ICON_SUN;
-    $("theme-label").textContent = app.theme === "dark" ? "深空暗黑" : "实验室浅色";
+    $("theme-label").textContent = app.theme === "dark" ? tr("theme_dark", "Dark") : tr("theme_light", "Light");
     redrawAllCanvases();
   }
 
@@ -309,8 +310,8 @@
     lockBtn.dataset.locked = unlocked ? "false" : "true";
     $("lock-icon").innerHTML = unlocked ? ICON_UNLOCK : ICON_LOCK;
     $("lock-label").textContent = !app.operatorAuthEnabled
-      ? "本地操控开放"
-      : (app.unlocked ? "操控已解锁" : "观摩只读");
+      ? tr("lock_unlocked", "Operator")
+      : (app.unlocked ? tr("lock_unlocked", "Operator") : tr("lock_readonly", "Read-Only"));
     $("skills-readonly-banner").hidden = unlocked;
     renderSkills();
     renderBrainState();
@@ -377,7 +378,7 @@
     const btn = $("btn-webcam-toggle");
     if (!btn) return;
     btn.dataset.active = app.webcam.active ? "true" : "false";
-    btn.textContent = app.webcam.active ? "关闭本机摄像头" : "开启本机摄像头";
+    btn.textContent = app.webcam.active ? tr("btn_webcam_off", "Stop Webcam") : tr("btn_webcam_on", "Enable Webcam");
   }
 
   async function startLocalWebcam() {
@@ -3146,7 +3147,7 @@
       app.hudEnabled = !app.hudEnabled;
       const btn = $("btn-toggle-hud");
       btn.dataset.active = app.hudEnabled ? "true" : "false";
-      btn.textContent = app.hudEnabled ? "HUD: 开" : "HUD: 关";
+      btn.textContent = app.hudEnabled ? tr("btn_hud_on", "HUD: ON") : tr("btn_hud_off", "HUD: OFF");
       redrawAllCanvases();
     });
     $("btn-reset-focus").addEventListener("click", () => {
@@ -3566,6 +3567,15 @@
     updateWebcamUi();
     renderControlDelta(false);
     bindEvents();
+    if (window.HubI18n) {
+      window.HubI18n.onChange(() => {
+        applyTheme(app.theme);
+        updateLockUi();
+        updateWebcamUi();
+        const hudBtn = $("btn-toggle-hud");
+        if (hudBtn) hudBtn.textContent = app.hudEnabled ? tr("btn_hud_on", "HUD: ON") : tr("btn_hud_off", "HUD: OFF");
+      });
+    }
     enumerateWebcamDevices();
     startClockAndPeriodicSync();
 

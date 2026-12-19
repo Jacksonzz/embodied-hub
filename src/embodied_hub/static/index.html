@@ -23,56 +23,65 @@
             </svg>
           </span>
           <div class="brand-title-row">
-            <h1 class="brand-title">Embodied Hub 远程指挥舱</h1>
+            <h1 class="brand-title" data-i18n="brand_title">Embodied Hub 远程指挥舱</h1>
             <span class="brand-badge" id="hub-mode-badge">HUB</span>
           </div>
         </div>
 
-        <div class="link-pill" id="link-pill" data-state="connecting" title="与中控后端的实时连接状态">
+        <div class="link-pill" id="link-pill" data-state="connecting" title="Live backend connection status">
           <span class="pulse-dot" aria-hidden="true"></span>
-          <span class="link-text" id="link-text">连接中</span>
+          <span class="link-text" id="link-text" data-i18n="link_connecting">连接中</span>
           <span class="link-meta tabular" id="link-meta">--</span>
         </div>
       </div>
 
-      <nav class="nav-tabs" role="tablist" aria-label="主视图切换">
+      <nav class="nav-tabs" role="tablist" aria-label="Primary Views">
         <button type="button" class="nav-tab is-active" data-view="live" role="tab" aria-selected="true">
           <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="3.5" width="15" height="10.5" rx="2"/><path d="M7 17h6M10 14v3"/><circle cx="10" cy="8.75" r="2.2"/></svg>
-          <span>实时指挥舱</span>
+          <span data-i18n="nav_live">实时指挥舱</span>
         </button>
         <button type="button" class="nav-tab" data-view="blackbox" role="tab" aria-selected="false">
           <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3.5 5.5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9Z"/><path d="M7 12.5 9.5 9.5 11.8 11.2 14 7.5"/></svg>
-          <span>黑匣子复盘</span>
+          <span data-i18n="nav_blackbox">黑匣子复盘</span>
         </button>
         <button type="button" class="nav-tab" data-view="arena" role="tab" aria-selected="false">
           <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3.5 15.5V4.5M3.5 15.5h13M6.5 12l2.8-3.5 2.7 2.2 3.5-4.7"/></svg>
-          <span>历史擂台</span>
+          <span data-i18n="nav_arena">历史擂台</span>
         </button>
         <button type="button" class="nav-tab" data-view="logs" role="tab" aria-selected="false">
           <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 3.5h7l3 3v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z"/><path d="M7.5 9.5h5M7.5 12.5h5M7.5 15h3"/></svg>
-          <span>日志体检</span>
+          <span data-i18n="nav_logs">日志体检</span>
         </button>
       </nav>
 
       <div class="topbar-right">
-        <div class="segmented-switch" role="group" aria-label="视图模式切换">
-          <button type="button" class="seg-btn is-active" id="btn-mode-debug" data-set-mode="debug" title="一屏专业驾驶舱：多路视频 + 指标 + AI 语音与技能侧栏">调试模式</button>
-          <button type="button" class="seg-btn" id="btn-mode-present" data-set-mode="present" title="电影级大屏展示：放大多路画面、诊断大图、大字步骤轨与核心指标">大屏展示</button>
+        <div class="segmented-switch" role="group" aria-label="View Mode">
+          <button type="button" class="seg-btn is-active" id="btn-mode-debug" data-set-mode="debug" data-i18n="mode_debug">调试模式</button>
+          <button type="button" class="seg-btn" id="btn-mode-present" data-set-mode="present" data-i18n="mode_present">大屏展示</button>
         </div>
 
-        <button type="button" class="icon-pill-btn" id="btn-theme-toggle" title="切换深空暗黑 / 实验室浅色主题">
+        <select id="lang-select" class="lang-select" aria-label="Language" title="Switch UI Language">
+          <option value="en">🌐 EN</option>
+          <option value="zh-CN">🌐 简体中文</option>
+          <option value="zh-TW">🌐 繁體中文</option>
+          <option value="ja">🌐 日本語</option>
+          <option value="ko">🌐 한국어</option>
+          <option value="de">🌐 Deutsch</option>
+        </select>
+
+        <button type="button" class="icon-pill-btn" id="btn-theme-toggle" title="Toggle Dark / Light Theme">
           <span class="theme-icon" id="theme-icon" aria-hidden="true"></span>
-          <span id="theme-label">深空暗黑</span>
+          <span id="theme-label" data-i18n="theme_dark">深空暗黑</span>
         </button>
 
-        <button type="button" class="lock-pill debug-only" id="btn-lock-status" data-locked="true" title="点击解锁操控模式或切回观摩只读">
+        <button type="button" class="lock-pill debug-only" id="btn-lock-status" data-locked="true" title="Unlock Operator Mode or return to Read-Only">
           <span class="lock-icon" id="lock-icon" aria-hidden="true"></span>
-          <span id="lock-label">观摩只读</span>
+          <span id="lock-label" data-i18n="lock_readonly">观摩只读</span>
         </button>
 
-        <button type="button" class="estop-btn" id="btn-estop" title="最高优先级紧急停止（立即中止全部任务与 Live 视觉大脑）">
+        <button type="button" class="estop-btn" id="btn-estop" title="Highest-Priority Emergency Stop">
           <span class="estop-dot" aria-hidden="true"></span>
-          <span>紧急停止 E-STOP</span>
+          <span data-i18n="btn_estop">紧急停止 E-STOP</span>
         </button>
       </div>
     </header>
@@ -81,13 +90,13 @@
     <div class="estop-banner" id="estop-banner" hidden role="alert">
       <div class="estop-banner-inner">
         <div class="estop-banner-left">
-          <span class="estop-banner-tag">E-STOP 已触发</span>
-          <strong id="estop-banner-title">已执行最高优先级紧急停止</strong>
-          <span class="estop-banner-reason" id="estop-banner-reason">全部受控子进程与实时视觉监督已中止</span>
+          <span class="estop-banner-tag" data-i18n="estop_tag">E-STOP 已触发</span>
+          <strong id="estop-banner-title" data-i18n="estop_title">已执行最高优先级紧急停止</strong>
+          <span class="estop-banner-reason" id="estop-banner-reason" data-i18n="estop_reason">全部受控子进程与实时视觉监督已中止</span>
         </div>
         <div class="estop-banner-right">
           <span class="tabular estop-banner-time" id="estop-banner-time"></span>
-          <button type="button" class="btn-ghost-light" id="btn-dismiss-estop">收起提示</button>
+          <button type="button" class="btn-ghost-light" id="btn-dismiss-estop" data-i18n="btn_dismiss">收起提示</button>
         </div>
       </div>
     </div>
@@ -123,11 +132,11 @@
             <section class="panel video-wall-panel">
               <div class="panel-header video-wall-header">
                 <div class="panel-title-group">
-                  <span class="mission-status-pill debug-only" id="mission-status-pill" data-level="idle">待机中</span>
-                  <h2 class="video-mission-title debug-only" id="mission-title">等待任务会话接入</h2>
-                  <span class="mission-source-chip debug-only" id="mission-source-chip">无信号源</span>
+                  <span class="mission-status-pill debug-only" id="mission-status-pill" data-level="idle" data-i18n="status_idle">待机中</span>
+                  <h2 class="video-mission-title debug-only" id="mission-title" data-i18n="mission_waiting">等待任务会话接入</h2>
+                  <span class="mission-source-chip debug-only" id="mission-source-chip" data-i18n="source_none">无信号源</span>
                   <span class="panel-kicker present-only">LIVE TELEMETRY STREAM</span>
-                  <h3 class="panel-title present-only">多路实时视觉画面</h3>
+                  <h3 class="panel-title present-only" data-i18n="video_wall_title">多路实时视觉画面</h3>
                   <span class="chip-count tabular" id="video-channel-count">0 路在线</span>
                   <span class="mission-clock tabular debug-only" id="stat-clock">--:--:--</span>
                 </div>
@@ -135,13 +144,13 @@
                 <div class="panel-actions video-wall-tools">
                   <!-- 本机摄像头第 4 视角控制（默认关闭，支持内置与外接 USB 选择） -->
                   <div class="webcam-control debug-only" id="webcam-control">
-                    <select id="webcam-device-select" class="webcam-select" title="选择本机内置或外接 USB 摄像头" aria-label="选择本机摄像头">
-                      <option value="">📷 默认本机摄像头</option>
+                    <select id="webcam-device-select" class="webcam-select" aria-label="Select Local Webcam">
+                      <option value="" data-i18n="webcam_default">📷 默认本机摄像头</option>
                     </select>
-                    <button type="button" class="btn-subtle btn-xs" id="btn-webcam-toggle" data-active="false" title="将本机摄像头以 5fps 推入第 4 路视角 pc_webcam">开启本机摄像头</button>
+                    <button type="button" class="btn-subtle btn-xs" id="btn-webcam-toggle" data-active="false" data-i18n="btn_webcam_on">开启本机摄像头</button>
                   </div>
-                  <button type="button" class="btn-subtle btn-xs" id="btn-toggle-hud" data-active="true" title="开关高精度归一化 Canvas HUD 标注">HUD: 开</button>
-                  <button type="button" class="btn-subtle btn-xs" id="btn-reset-focus" hidden title="恢复多路分屏视图">退出聚焦</button>
+                  <button type="button" class="btn-subtle btn-xs" id="btn-toggle-hud" data-active="true" data-i18n="btn_hud_on">HUD: 开</button>
+                  <button type="button" class="btn-subtle btn-xs" id="btn-reset-focus" hidden data-i18n="btn_reset_focus">退出聚焦</button>
                 </div>
               </div>
 
@@ -169,12 +178,12 @@
                     </svg>
                   </div>
                   <div class="radar-copy">
-                    <span class="radar-kicker">STANDBY · 等待多路视频信号</span>
-                    <h4 class="radar-heading">当前暂无活跃视频推流</h4>
-                    <p class="radar-desc">接入 1~4 路 <code>/api/live/frame</code> 信号后自动适配分屏与 Canvas HUD；也可在右侧切换「技能控制」解锁启动三路演练流，或在上方开启本机摄像头作为桌面视角。</p>
+                    <span class="radar-kicker" data-i18n="standby_kicker">STANDBY · 等待多路视频信号</span>
+                    <h4 class="radar-heading" data-i18n="standby_heading">当前暂无活跃视频推流</h4>
+                    <p class="radar-desc" data-i18n="standby_desc">接入 1~4 路 /api/live/frame 信号后自动适配分屏与 Canvas HUD；也可在右侧解锁启动内置三路演示流，或在上方开启本机摄像头作为桌面视角。</p>
                     <div class="radar-actions debug-only">
-                      <button type="button" class="btn-primary btn-xs" id="btn-standby-unlock">解锁并启动技能演练</button>
-                      <button type="button" class="btn-subtle btn-xs" id="btn-standby-blackbox">查看黑匣子复盘</button>
+                      <button type="button" class="btn-primary btn-xs" id="btn-standby-unlock" data-i18n="btn_standby_unlock">解锁并启动技能演练</button>
+                      <button type="button" class="btn-subtle btn-xs" id="btn-standby-blackbox" data-i18n="btn_standby_blackbox">查看黑匣子复盘</button>
                     </div>
                   </div>
                 </div>
@@ -188,11 +197,11 @@
             <section class="panel step-rail-panel debug-only" id="step-rail-panel">
               <div class="step-rail-bar">
                 <div class="step-rail-meta">
-                  <span class="step-rail-label" id="steps-panel-title">任务进度</span>
+                  <span class="step-rail-label" id="steps-panel-title" data-i18n="steps_title">任务进度</span>
                   <span class="chip-count tabular" id="steps-progress-chip">0 / 0</span>
                 </div>
                 <div class="step-rail-track" id="step-rail-track">
-                  <span class="step-rail-empty">实时任务脉搏待机中 · 接入步骤或事件后自动呈现</span>
+                  <span class="step-rail-empty" data-i18n="steps_empty">实时任务脉搏待机中 · 接入步骤或事件后自动呈现</span>
                 </div>
               </div>
 
@@ -222,7 +231,7 @@
                 <span class="panel-hint">实时趋势折线与阈值状态</span>
               </div>
               <div class="metrics-grid" id="metrics-grid">
-                <div class="empty-inline">等待实时指标上报（metric 事件接入后自动生成带阈值的迷你趋势卡片）</div>
+                <div class="empty-inline" data-i18n="metrics_empty">等待实时指标上报（metric 事件接入后自动生成带阈值的迷你趋势卡片）</div>
               </div>
             </section>
           </div>
@@ -287,13 +296,13 @@
               <div class="rail-tabs" role="tablist" aria-label="右侧指挥面板切换">
                 <button type="button" class="rail-tab is-active" data-rail-tab="command" role="tab" aria-selected="true">
                   <span class="rail-tab-icon" aria-hidden="true">⚡</span>
-                  <span>技能 &amp; AI 大脑</span>
-                  <span class="rail-tab-pulse" id="rail-badge-skills" hidden>运行</span>
-                  <span class="rail-tab-dot" id="rail-badge-brain" hidden title="AI 大脑实时监督中"></span>
+                  <span data-i18n="tab_command">技能 &amp; AI 大脑</span>
+                  <span class="rail-tab-pulse" id="rail-badge-skills" hidden>RUN</span>
+                  <span class="rail-tab-dot" id="rail-badge-brain" hidden></span>
                 </button>
                 <button type="button" class="rail-tab" data-rail-tab="snapshots" role="tab" aria-selected="false">
                   <span class="rail-tab-icon" aria-hidden="true">📸</span>
-                  <span>诊断快照 &amp; 事件</span>
+                  <span data-i18n="tab_snapshots">诊断快照 &amp; 事件</span>
                   <span class="rail-tab-count tabular" id="rail-badge-snaps">0</span>
                 </button>
               </div>
@@ -301,56 +310,56 @@
               <!-- 侧栏面板 1（默认首屏激活）：上区技能调度 + 下区紧凑 AI 视觉语音大脑 & 闭环微调同屏合一 -->
               <div class="rail-pane is-active rail-pane-command" id="rail-pane-command" data-rail-pane="command">
                 <!-- 上半区：泛化技能控制台（自适应剩余高度，内部滚动） -->
-                <section class="skills-zone" aria-label="泛化技能控制台">
+                <section class="skills-zone" aria-label="Skill Scheduler">
                   <div class="rail-pane-toolbar">
-                    <span class="panel-hint">⚡ 技能调度 · 4 把安全锁守护</span>
-                    <button type="button" class="btn-subtle btn-xs" id="btn-refresh-skills">刷新</button>
+                    <span class="panel-hint" data-i18n="skills_hint">⚡ 技能调度 · 4 把安全锁守护</span>
+                    <button type="button" class="btn-subtle btn-xs" id="btn-refresh-skills" data-i18n="btn_refresh">刷新</button>
                   </div>
 
                   <div class="readonly-banner" id="skills-readonly-banner">
                     <div class="readonly-banner-text">
-                      <strong>观摩只读模式</strong>
-                      <span>解锁口令后即可调度技能、推摄像头与语音指挥。</span>
+                      <strong data-i18n="readonly_title">观摩只读模式</strong>
+                      <span data-i18n="readonly_desc">解锁口令后即可调度技能、推摄像头与语音指挥。</span>
                     </div>
-                    <button type="button" class="btn-primary btn-xs" id="btn-skills-unlock">口令解锁</button>
+                    <button type="button" class="btn-primary btn-xs" id="btn-skills-unlock" data-i18n="btn_unlock_now">口令解锁</button>
                   </div>
 
                   <div class="skills-list" id="skills-list">
-                    <div class="empty-inline">正在加载技能注册表…</div>
+                    <div class="empty-inline" data-i18n="skills_loading">正在加载技能注册表…</div>
                   </div>
                 </section>
 
                 <!-- 下半区：紧凑 AI 视觉语音大脑 + 实时闭环微调座舱（常驻同屏，可一键展开/收起对话流） -->
-                <section class="brain-dock" id="brain-dock" aria-label="AI 视觉语音大脑与实时闭环微调">
+                <section class="brain-dock" id="brain-dock" aria-label="AI Supervisor & Control Delta">
                   <div class="brain-top-controls">
                     <div class="brain-dock-head">
                       <div class="brain-dock-title">
                         <span class="brain-dock-icon" aria-hidden="true">🤖</span>
-                        <strong>AI 监督大脑</strong>
-                        <span class="brain-status-pill" id="brain-status-pill" data-state="idle">待机</span>
-                        <span class="brain-latency tabular" id="brain-latency">延迟 —</span>
+                        <strong data-i18n="brain_title">AI 监督大脑</strong>
+                        <span class="brain-status-pill" id="brain-status-pill" data-state="idle" data-i18n="brain_status_idle">待机</span>
+                        <span class="brain-latency tabular" id="brain-latency" data-i18n="brain_latency_none">延迟 —</span>
                       </div>
                       <div class="brain-dock-btns">
-                        <button type="button" class="btn-indigo btn-xs" id="btn-brain-start">启动监督</button>
-                        <button type="button" class="btn-subtle btn-xs" id="btn-brain-stop" disabled>停</button>
-                        <button type="button" class="btn-subtle btn-xs brain-expand-btn" id="btn-brain-expand" aria-expanded="false" title="展开/收起对话字幕区">⤢</button>
+                        <button type="button" class="btn-indigo btn-xs" id="btn-brain-start" data-i18n="btn_brain_start">启动监督</button>
+                        <button type="button" class="btn-subtle btn-xs" id="btn-brain-stop" disabled data-i18n="btn_brain_stop">停</button>
+                        <button type="button" class="btn-subtle btn-xs brain-expand-btn" id="btn-brain-expand" aria-expanded="false">⤢</button>
                       </div>
                     </div>
 
                     <div class="brain-config-row">
-                      <label class="field-inline" title="选择 OpenAI、Gemini Live 或本地 vLLM/Ollama 引擎">
-                        <span>引擎</span>
-                        <select id="brain-provider-select" aria-label="大脑引擎">
+                      <label class="field-inline">
+                        <span data-i18n="label_provider">引擎</span>
+                        <select id="brain-provider-select" aria-label="AI Engine">
                           <option value="openai">OpenAI</option>
                           <option value="gemini_live">Gemini Live</option>
-                          <option value="local_openai">本地 OpenAI</option>
-                          <option value="local_streaming">本地流式盯屏</option>
-                          <option value="auto">自动择优</option>
+                          <option value="local_openai" data-i18n="opt_local_openai">本地 OpenAI</option>
+                          <option value="local_streaming" data-i18n="opt_local_streaming">本地流式盯屏</option>
+                          <option value="auto" data-i18n="opt_auto">自动择优</option>
                         </select>
                       </label>
                       <label class="field-inline">
-                        <span>模型</span>
-                        <select id="brain-model-select" aria-label="视觉模型">
+                        <span data-i18n="label_model">模型</span>
+                        <select id="brain-model-select" aria-label="Vision Model">
                           <option value="gpt-4o-mini">gpt-4o-mini</option>
                           <option value="gpt-4o">gpt-4o</option>
                           <option value="gpt-4.1-mini">gpt-4.1-mini</option>
@@ -358,31 +367,31 @@
                         </select>
                       </label>
                       <label class="field-inline">
-                        <span>视角</span>
-                        <select id="brain-channel-select" aria-label="监督视角">
+                        <span data-i18n="label_view">视角</span>
+                        <select id="brain-channel-select" aria-label="Camera Channel">
                           <option value="head">head</option>
                         </select>
                       </label>
-                      <button type="button" class="btn-subtle btn-xs brain-cfg-btn" id="btn-brain-provider-cfg" data-configured="false" title="配置 OpenAI / 本地 VLM 与 ASR 端点">⚙</button>
+                      <button type="button" class="btn-subtle btn-xs brain-cfg-btn" id="btn-brain-provider-cfg" data-configured="false">⚙</button>
                     </div>
 
                     <!-- 双向实时语音条（16kHz 上行麦克风 + 24kHz 下行扬声器） -->
                     <div class="voice-deck">
                       <div class="voice-deck-left">
-                        <button type="button" class="voice-btn" id="btn-mic-toggle" data-active="false" disabled title="开启/关闭 16kHz 连续语音对话（需先解锁并启动监督）">
+                        <button type="button" class="voice-btn" id="btn-mic-toggle" data-active="false" disabled>
                           <span class="voice-mic-dot" aria-hidden="true"></span>
-                          <span id="mic-toggle-label">🎙 持续对话</span>
+                          <span id="mic-toggle-label" data-i18n="btn_mic_toggle">🎙 持续对话</span>
                         </button>
-                        <button type="button" class="voice-btn voice-ptt-btn" id="btn-mic-ptt" data-active="false" disabled title="按住说话，松手自动结束本轮语音触发响应">
-                          <span>按住说话</span>
+                        <button type="button" class="voice-btn voice-ptt-btn" id="btn-mic-ptt" data-active="false" disabled>
+                          <span data-i18n="btn_mic_ptt">按住说话</span>
                         </button>
                       </div>
                       <div class="voice-deck-right">
-                        <span class="voice-meter" id="voice-meter" title="麦克风采集音量">
+                        <span class="voice-meter" id="voice-meter">
                           <span class="voice-meter-fill" id="voice-meter-fill"></span>
                         </span>
-                        <button type="button" class="speaker-btn" id="btn-speaker-toggle" data-active="true" title="开关 AI 实时语音播报（24kHz PCM 队列播放）">
-                          <span id="speaker-label">🔊 扬声器开</span>
+                        <button type="button" class="speaker-btn" id="btn-speaker-toggle" data-active="true">
+                          <span id="speaker-label" data-i18n="btn_speaker_on">🔊 扬声器开</span>
                         </button>
                       </div>
                     </div>
@@ -394,7 +403,7 @@
 
                   <!-- 紧凑实时双边字幕与护栏回显流（默认紧凑吸底，点 ⤢ 可展开） -->
                   <div class="brain-feed" id="brain-feed">
-                    <div class="empty-inline">
+                    <div class="empty-inline" data-i18n="brain_feed_empty">
                       启动 AI 大脑后直接开麦或下方输入指令；实时播报与护栏放行记录将在此滚动。
                     </div>
                   </div>
@@ -406,29 +415,29 @@
                         <span class="delta-chip" id="delta-dx" data-nonzero="false">ΔX 0.0mm</span>
                         <span class="delta-chip" id="delta-dy" data-nonzero="false">ΔY 0.0mm</span>
                         <span class="delta-chip" id="delta-dz" data-nonzero="false">ΔZ 0.0mm</span>
-                        <span class="delta-chip" id="delta-deg" data-nonzero="false">Δ倾角 0.0°</span>
+                        <span class="delta-chip" id="delta-deg" data-nonzero="false">Δ° 0.0°</span>
                         <span class="delta-phase-pill" id="delta-phase" hidden></span>
                       </div>
                       <div class="delta-meta-right">
                         <span class="delta-src-badge" id="delta-source" hidden></span>
-                        <button type="button" class="delta-reset-btn" id="btn-delta-reset" disabled title="将所有实时微调偏置一键归零">归零</button>
+                        <button type="button" class="delta-reset-btn" id="btn-delta-reset" disabled data-i18n="btn_delta_reset">归零</button>
                       </div>
                     </div>
-                    <div class="delta-btn-row" role="group" aria-label="末端实时微调快捷指令">
-                      <button type="button" class="delta-nudge-btn" data-nudge="left" disabled title="末端向左微调 +5mm (dy=+5)">←左5</button>
-                      <button type="button" class="delta-nudge-btn" data-nudge="right" disabled title="末端向右微调 -5mm (dy=-5)">→右5</button>
-                      <button type="button" class="delta-nudge-btn" data-nudge="down" disabled title="末端压低 -5mm (dz=-5)">↓低5</button>
-                      <button type="button" class="delta-nudge-btn" data-nudge="up" disabled title="末端抬高 +5mm (dz=+5)">↑高5</button>
-                      <button type="button" class="delta-nudge-btn" data-nudge="tilt" disabled title="末端倾角微调 -3° (delta_deg=-3)">倾-3°</button>
-                      <button type="button" class="delta-nudge-btn is-accent" data-nudge="fast_cut" disabled title="触发快切收尾阶段 (phase_override=fast_cut)">快切收尾</button>
+                    <div class="delta-btn-row" role="group" aria-label="Control Delta Nudges">
+                      <button type="button" class="delta-nudge-btn" data-nudge="left" disabled data-i18n="nudge_left">←左5</button>
+                      <button type="button" class="delta-nudge-btn" data-nudge="right" disabled data-i18n="nudge_right">→右5</button>
+                      <button type="button" class="delta-nudge-btn" data-nudge="down" disabled data-i18n="nudge_down">↓低5</button>
+                      <button type="button" class="delta-nudge-btn" data-nudge="up" disabled data-i18n="nudge_up">↑高5</button>
+                      <button type="button" class="delta-nudge-btn" data-nudge="tilt" disabled data-i18n="nudge_tilt">倾-3°</button>
+                      <button type="button" class="delta-nudge-btn is-accent" data-nudge="fast_cut" disabled data-i18n="nudge_fast_cut">快切收尾</button>
                     </div>
                   </div>
 
                   <!-- 底部固定文字指令与红色打断栏 -->
                   <form class="brain-cmd-form" id="brain-cmd-form">
-                    <input type="text" id="brain-cmd-input" placeholder="输入中文实时引导指令（回车发送）…" autocomplete="off">
-                    <button type="submit" class="btn-primary btn-xs" id="btn-brain-send">发送</button>
-                    <button type="button" class="btn-danger-outline btn-xs" id="btn-brain-interrupt" title="毫秒级清空 AI 播报音频并打断当前回合">喊停</button>
+                    <input type="text" id="brain-cmd-input" data-i18n-placeholder="brain_cmd_placeholder" placeholder="输入实时引导指令（回车发送）…" autocomplete="off">
+                    <button type="submit" class="btn-primary btn-xs" id="btn-brain-send" data-i18n="btn_send">发送</button>
+                    <button type="button" class="btn-danger-outline btn-xs" id="btn-brain-interrupt" data-i18n="btn_interrupt">喊停</button>
                   </form>
                 </section>
               </div>
@@ -488,11 +497,11 @@
         <div class="subview-header">
           <div>
             <span class="panel-kicker">BLACKBOX ARCHIVE REPLAY</span>
-            <h2 class="subview-title">黑匣子历史复盘</h2>
+            <h2 class="subview-title" data-i18n="bb_title">黑匣子历史复盘</h2>
           </div>
           <div class="subview-actions">
-            <input type="search" class="search-input" id="blackbox-search" placeholder="搜索任务名 / 会话 ID / 信号源…">
-            <button type="button" class="btn-subtle btn-sm" id="btn-refresh-blackbox">刷新档案</button>
+            <input type="search" class="search-input" id="blackbox-search" data-i18n-placeholder="bb_search_ph" placeholder="搜索任务名 / 会话 ID / 信号源…">
+            <button type="button" class="btn-subtle btn-sm" id="btn-refresh-blackbox" data-i18n="btn_refresh_bb">刷新档案</button>
           </div>
         </div>
 
@@ -565,11 +574,11 @@
         <div class="subview-header">
           <div>
             <span class="panel-kicker">LEGACY BENCHMARK ARENA</span>
-            <h2 class="subview-title">历史擂台评测回放</h2>
+            <h2 class="subview-title" data-i18n="arena_title">历史擂台评测回放</h2>
           </div>
           <div class="subview-actions">
             <select id="arena-run-select" class="compact-select arena-select"></select>
-            <button type="button" class="btn-subtle btn-sm" id="btn-refresh-arena">重新扫描</button>
+            <button type="button" class="btn-subtle btn-sm" id="btn-refresh-arena" data-i18n="btn_rescan">重新扫描</button>
           </div>
         </div>
 
@@ -643,48 +652,48 @@
         <div class="subview-header">
           <div>
             <span class="panel-kicker">DIAGNOSTIC LOG INSPECTOR</span>
-            <h2 class="subview-title">离线日志智能体检</h2>
+            <h2 class="subview-title" data-i18n="logs_title">离线日志智能体检</h2>
           </div>
           <div class="subview-actions">
-            <button type="button" class="btn-subtle btn-sm" id="btn-refresh-log-files">刷新本地日志列表</button>
+            <button type="button" class="btn-subtle btn-sm" id="btn-refresh-log-files" data-i18n="btn_refresh_logs">刷新本地日志列表</button>
           </div>
         </div>
 
         <div class="logs-layout">
           <section class="panel logs-input-panel">
             <div class="panel-header">
-              <h3 class="panel-title">日志输入源</h3>
-              <span class="panel-hint">支持仓库日志直选、拖入文件或直接粘贴</span>
+              <h3 class="panel-title" data-i18n="logs_input_title">日志输入源</h3>
+              <span class="panel-hint" data-i18n="logs_input_hint">支持本地日志直选、拖入文件或直接粘贴</span>
             </div>
             <div class="logs-toolbar">
               <select id="log-file-select" class="compact-select log-file-select">
-                <option value="">从 logs/ 选取已有日志文件…</option>
+                <option value="" data-i18n="logs_select_default">从 logs/ 选取已有日志文件…</option>
               </select>
-              <button type="button" class="btn-subtle btn-sm" id="btn-parse-selected-file">解析所选</button>
+              <button type="button" class="btn-subtle btn-sm" id="btn-parse-selected-file" data-i18n="btn_parse_selected">解析所选</button>
               <label class="btn-subtle btn-sm file-upload-btn">
-                导入本地文件
+                <span data-i18n="btn_import_file">导入本地文件</span>
                 <input type="file" id="log-file-upload" accept=".log,.txt" hidden>
               </label>
             </div>
-            <textarea id="log-text-input" class="log-textarea" placeholder="在此粘贴终端运行日志，或将 .log / .txt 文件拖放至此框内…"></textarea>
+            <textarea id="log-text-input" class="log-textarea" data-i18n-placeholder="logs_textarea_ph" placeholder="在此粘贴终端运行日志，或将 .log / .txt 文件拖放至此框内…"></textarea>
             <div class="logs-submit-bar">
               <span class="panel-hint tabular" id="log-char-count">0 字符</span>
               <div class="logs-submit-actions">
-                <button type="button" class="btn-subtle btn-sm" id="btn-clear-log">清空</button>
-                <button type="button" class="btn-primary btn-sm" id="btn-parse-log-text">开始体检解析</button>
+                <button type="button" class="btn-subtle btn-sm" id="btn-clear-log" data-i18n="btn_clear">清空</button>
+                <button type="button" class="btn-primary btn-sm" id="btn-parse-log-text" data-i18n="btn_parse_log">开始体检解析</button>
               </div>
             </div>
           </section>
 
           <section class="panel logs-report-panel">
             <div class="panel-header">
-              <h3 class="panel-title">结构化体检报告</h3>
-              <span class="chip-count" id="log-report-status">等待输入</span>
+              <h3 class="panel-title" data-i18n="logs_report_title">结构化体检报告</h3>
+              <span class="chip-count" id="log-report-status" data-i18n="logs_waiting">等待输入</span>
             </div>
             <div class="log-report-body" id="log-report-body">
               <div class="empty-block">
-                <strong>尚未解析日志</strong>
-                <span>选择左侧日志文件或粘贴运行记录后，将自动提取运行结局、视觉对位误差、夹爪闭环、阶段耗时与异常告警。</span>
+                <strong data-i18n="logs_empty_title">尚未解析日志</strong>
+                <span data-i18n="logs_empty_sub">选择左侧日志文件或粘贴运行记录后，将自动提取运行结局、视觉对位误差、阶段耗时与异常告警。</span>
               </div>
             </div>
           </section>
@@ -699,20 +708,20 @@
       <div class="modal-head">
         <div>
           <span class="panel-kicker">OPERATOR AUTHORIZATION</span>
-          <h3 id="modal-unlock-title">解锁操控模式</h3>
+          <h3 id="modal-unlock-title" data-i18n="modal_unlock_title">解锁操控模式</h3>
         </div>
-        <button type="button" class="modal-close" data-close-modal="modal-unlock" aria-label="关闭">×</button>
+        <button type="button" class="modal-close" data-close-modal="modal-unlock" aria-label="Close">×</button>
       </div>
-      <p class="modal-desc">输入后端启动时配置的操控口令（<code>X-Hub-Operator-Token</code>）。口令仅保存在当前浏览器标签页会话中，关闭页面自动失效。</p>
+      <p class="modal-desc" data-i18n="modal_unlock_desc">输入后端启动时配置的操控口令（X-Hub-Operator-Token）。口令仅保存在当前浏览器标签页会话中，关闭页面自动失效。</p>
       <form id="unlock-form" class="modal-form">
         <label class="field-stack">
-          <span>操控口令</span>
-          <input type="password" id="unlock-token-input" placeholder="请输入操控口令…" autocomplete="off" required>
+          <span data-i18n="label_token">操控口令</span>
+          <input type="password" id="unlock-token-input" data-i18n-placeholder="token_placeholder" placeholder="请输入操控口令…" autocomplete="off" required>
         </label>
         <div class="form-error" id="unlock-error" hidden></div>
         <div class="modal-actions">
-          <button type="button" class="btn-subtle" data-close-modal="modal-unlock">继续观摩只读</button>
-          <button type="submit" class="btn-primary" id="btn-unlock-submit">验证并解锁</button>
+          <button type="button" class="btn-subtle" data-close-modal="modal-unlock" data-i18n="btn_keep_readonly">继续观摩只读</button>
+          <button type="submit" class="btn-primary" id="btn-unlock-submit" data-i18n="btn_unlock_submit">验证并解锁</button>
         </div>
       </form>
     </div>
@@ -724,20 +733,20 @@
       <div class="modal-head">
         <div>
           <span class="panel-kicker danger-kicker">HIGHEST PRIORITY OVERRIDE</span>
-          <h3 id="modal-estop-title">确认触发紧急停止 E-STOP</h3>
+          <h3 id="modal-estop-title" data-i18n="modal_estop_title">确认触发紧急停止 E-STOP</h3>
         </div>
-        <button type="button" class="modal-close" data-close-modal="modal-estop" aria-label="关闭">×</button>
+        <button type="button" class="modal-close" data-close-modal="modal-estop" aria-label="Close">×</button>
       </div>
-      <p class="modal-desc">将立即向中控台发送最高优先级急停指令，强停全部活动子进程、清空 AI 播报并中止 Live 视觉大脑监督。</p>
+      <p class="modal-desc" data-i18n="modal_estop_desc">将立即向中控台发送最高优先级急停指令，强停全部活动子进程、清空 AI 播报并中止视觉大脑监督。</p>
       <form id="estop-form" class="modal-form">
         <label class="field-stack" id="estop-token-field">
-          <span>操控口令（观摩态下需口令放行急停）</span>
-          <input type="password" id="estop-token-input" placeholder="请输入操控口令…" autocomplete="off">
+          <span data-i18n="label_estop_token">操控口令（观摩态下需口令放行急停）</span>
+          <input type="password" id="estop-token-input" data-i18n-placeholder="token_placeholder" placeholder="请输入操控口令…" autocomplete="off">
         </label>
         <div class="form-error" id="estop-error" hidden></div>
         <div class="modal-actions">
-          <button type="button" class="btn-subtle" data-close-modal="modal-estop">取消</button>
-          <button type="submit" class="btn-estop-confirm" id="btn-estop-confirm">立即执行紧急停止</button>
+          <button type="button" class="btn-subtle" data-close-modal="modal-estop" data-i18n="btn_cancel">取消</button>
+          <button type="submit" class="btn-estop-confirm" id="btn-estop-confirm" data-i18n="btn_estop_confirm">立即执行紧急停止</button>
         </div>
       </form>
     </div>
@@ -749,64 +758,64 @@
       <div class="modal-head">
         <div>
           <span class="panel-kicker">BRAIN PROVIDER &amp; ENDPOINTS</span>
-          <h3 id="modal-provider-title">AI 视觉大脑引擎与端点配置</h3>
+          <h3 id="modal-provider-title" data-i18n="modal_provider_title">AI 视觉大脑引擎与端点配置</h3>
         </div>
-        <button type="button" class="modal-close" data-close-modal="modal-brain-provider" aria-label="关闭">×</button>
+        <button type="button" class="modal-close" data-close-modal="modal-brain-provider" aria-label="Close">×</button>
       </div>
-      <p class="modal-desc">可热切换 OpenAI 官方 API、Google Gemini Live 或本地 OpenAI 兼容 VLM（vLLM / Ollama / LM Studio）与 ASR 服务，保存后自动探测连通性并在运行中无缝重启。</p>
+      <p class="modal-desc" data-i18n="modal_provider_desc">可热切换 OpenAI 官方 API、Google Gemini Live 或本地 OpenAI 兼容 VLM（vLLM / Ollama / LM Studio）与 ASR 服务，保存后自动探测连通性并在运行中无缝重启。</p>
       <div class="provider-presets">
-        <span class="panel-hint">一键填入：</span>
-        <button type="button" class="btn-subtle btn-xs" data-provider-preset="openai">OpenAI 官方</button>
-        <button type="button" class="btn-subtle btn-xs" data-provider-preset="vllm">本机 vLLM (:8000)</button>
-        <button type="button" class="btn-subtle btn-xs" data-provider-preset="ollama">本机 Ollama (:11434)</button>
+        <span class="panel-hint" data-i18n="label_presets">一键填入：</span>
+        <button type="button" class="btn-subtle btn-xs" data-provider-preset="openai" data-i18n="preset_openai">OpenAI 官方</button>
+        <button type="button" class="btn-subtle btn-xs" data-provider-preset="vllm" data-i18n="preset_vllm">本机 vLLM (:8000)</button>
+        <button type="button" class="btn-subtle btn-xs" data-provider-preset="ollama" data-i18n="preset_ollama">本机 Ollama (:11434)</button>
       </div>
       <form id="provider-form" class="modal-form">
         <label class="field-stack">
-          <span>推理引擎模式</span>
+          <span data-i18n="label_engine_mode">推理引擎模式</span>
           <select id="provider-modal-select">
-            <option value="openai">openai · OpenAI 官方多模态 API + Whisper 语音</option>
-            <option value="gemini_live">gemini_live · Google Gemini Live 全双工语音</option>
-            <option value="local_openai">local_openai · 本地 vLLM / Ollama OpenAI 兼容流式</option>
-            <option value="local_streaming">local_streaming · 本地高帧率连续盯屏服务</option>
-            <option value="auto">auto · 自动择优（本地优先，故障自动回退云端）</option>
+            <option value="openai" data-i18n="opt_modal_openai">openai · OpenAI 官方多模态 API + Whisper 语音</option>
+            <option value="gemini_live" data-i18n="opt_modal_gemini">gemini_live · Google Gemini Live 全双工语音</option>
+            <option value="local_openai" data-i18n="opt_modal_local_openai">local_openai · 本地 vLLM / Ollama OpenAI 兼容流式</option>
+            <option value="local_streaming" data-i18n="opt_modal_local_streaming">local_streaming · 本地高帧率连续盯屏服务</option>
+            <option value="auto" data-i18n="opt_modal_auto">auto · 自动择优（本地优先，故障自动回退云端）</option>
           </select>
         </label>
         <label class="field-stack">
-          <span>视觉模型端点地址 (<code>local_base_url</code> / <code>openai_base_url</code>)</span>
-          <input type="text" id="provider-local-url" placeholder="例如 http://127.0.0.1:8000 或 https://api.openai.com/v1" autocomplete="off">
+          <span data-i18n="label_vlm_url">视觉模型端点地址 (local_base_url / openai_base_url)</span>
+          <input type="text" id="provider-local-url" placeholder="http://127.0.0.1:8000 or https://api.openai.com/v1" autocomplete="off">
         </label>
         <label class="field-stack">
-          <span>可选本地 ASR 地址 (<code>local_asr_url</code>，OpenAI 模式可留空)</span>
-          <input type="text" id="provider-asr-url" placeholder="例如 http://127.0.0.1:8020" autocomplete="off">
+          <span data-i18n="label_asr_url">可选本地 ASR 地址 (local_asr_url，OpenAI 模式可留空)</span>
+          <input type="text" id="provider-asr-url" placeholder="http://127.0.0.1:8020" autocomplete="off">
         </label>
         <div class="provider-probe-box" id="provider-probe-result" hidden></div>
         <div class="form-error" id="provider-error" hidden></div>
         <div class="modal-actions">
-          <button type="button" class="btn-subtle" data-close-modal="modal-brain-provider">关闭</button>
-          <button type="submit" class="btn-primary" id="btn-provider-save">保存并探测连通性</button>
+          <button type="button" class="btn-subtle" data-close-modal="modal-brain-provider" data-i18n="btn_close">关闭</button>
+          <button type="submit" class="btn-primary" id="btn-provider-save" data-i18n="btn_save_probe">保存并探测连通性</button>
         </div>
       </form>
     </div>
   </div>
 
   <!-- 高清快照灯箱弹窗 -->
-  <div class="modal-backdrop lightbox-backdrop" id="modal-lightbox" hidden role="dialog" aria-modal="true" aria-label="诊断图像灯箱预览">
+  <div class="modal-backdrop lightbox-backdrop" id="modal-lightbox" hidden role="dialog" aria-modal="true" aria-label="Diagnostic Lightbox">
     <div class="lightbox-card">
       <div class="lightbox-head">
         <div class="lightbox-meta">
           <span class="snapshot-sev-badge" id="lightbox-sev">INFO</span>
-          <strong id="lightbox-title">诊断图像</strong>
+          <strong id="lightbox-title" data-i18n="lightbox_title">诊断图像</strong>
           <span class="lightbox-sub" id="lightbox-caption"></span>
         </div>
         <div class="lightbox-actions">
           <span class="tabular lightbox-counter" id="lightbox-counter">1 / 1</span>
-          <button type="button" class="btn-subtle btn-xs" id="btn-lightbox-prev">上一张</button>
-          <button type="button" class="btn-subtle btn-xs" id="btn-lightbox-next">下一张</button>
-          <button type="button" class="modal-close" data-close-modal="modal-lightbox" aria-label="关闭">×</button>
+          <button type="button" class="btn-subtle btn-xs" id="btn-lightbox-prev" data-i18n="btn_prev_img">上一张</button>
+          <button type="button" class="btn-subtle btn-xs" id="btn-lightbox-next" data-i18n="btn_next_img">下一张</button>
+          <button type="button" class="modal-close" data-close-modal="modal-lightbox" aria-label="Close">×</button>
         </div>
       </div>
       <div class="lightbox-stage">
-        <img id="lightbox-img" alt="高清诊断放大图">
+        <img id="lightbox-img" alt="Diagnostic Zoom Image">
       </div>
     </div>
   </div>
@@ -814,6 +823,7 @@
   <!-- 轻量通知 Toast 容器 -->
   <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 
+  <script src="/static/i18n.js" defer></script>
   <script src="/static/app.js" defer></script>
 </body>
 </html>

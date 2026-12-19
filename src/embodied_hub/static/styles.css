@@ -2688,3 +2688,30 @@ html[data-mode="present"] .present-diag-shell {
   }
   .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+
+/* ============================================================================
+   Topbar Multi-Language Switcher (6 Locales)
+   ============================================================================ */
+.lang-select {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.25));
+  background: var(--surface-2, rgba(15, 23, 42, 0.72));
+  color: var(--text-primary, #e2e8f0);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.lang-select:hover,
+.lang-select:focus {
+  border-color: var(--accent-cyan, #22d3ee);
+}
+[data-theme="light"] .lang-select {
+  background: rgba(255, 255, 255, 0.9);
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.16);
+}

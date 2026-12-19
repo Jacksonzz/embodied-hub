@@ -5,8 +5,9 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](pyproject.toml)
 [![Dependencies](https://img.shields.io/badge/核心依赖-0_(纯标准库)-10b981.svg)](pyproject.toml)
+[![Languages](https://img.shields.io/badge/多语言-EN_%7C_简中_%7C_繁中_%7C_日本語_%7C_한국어_%7C_DE-8b5cf6.svg)](README.md)
 
-[English](README.md) | 简体中文
+[English](README.md) | **简体中文** | [繁體中文](docs/i18n/README_ZH_TW.md) | [日本語](docs/i18n/README_JA.md) | [한국어](docs/i18n/README_KO.md) | [Deutsch](docs/i18n/README_DE.md)
 
 ---
 
@@ -26,7 +27,7 @@
 - **一屏零滚动专业驾驶舱（`embodied-hub serve`）**
   - 自适应多路 MJPEG 视频墙（`head`、`left_wrist`、`right_wrist`，外加浏览器 `pc_webcam` 第 4 视角），支持实时 HUD 叠加框/瞄准点/微调箭头。
   - 动态步骤胶囊轨、6 列遥测指标卡与趋势图、诊断快照高清灯箱、黑匣子磁盘回放、历史评测回放与内建通用日志体检器。
-  - 支持深空暗黑 / 实验室浅色主题，以及「调试模式 / 大屏展示」一键切换。
+  - 支持深空暗黑 / 实验室浅色主题、「调试模式 / 大屏展示」切换，以及 **6 国语言实时无刷新 Web 界面切换**（English / 简体中文 / 繁體中文 / 日本語 / 한국어 / Deutsch，自动适配浏览器语言）。
 - **4 把工业级安全锁**
   1. **观摩 / 操控分离（默认只读）**：未解锁观摩者仅可查看视频与数据，所有启动任务、控制摄像头、语音大脑和急停均需 `X-Hub-Operator-Token`。
   2. **全局任务互斥锁**：同一时刻只允许运行 1 个受控任务（冲突返回 `409 Conflict`）。
