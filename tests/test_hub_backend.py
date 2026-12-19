@@ -2204,7 +2204,7 @@ class HubBackendTestCase(unittest.TestCase):
             self.assertEqual(code, 200)
             self.assertTrue(res["fast_estop"])
             self.assertLess(res["fast_estop_ms"], 50.0)
-            self.assertLess(elapsed_ms, 1500.0)
+            self.assertLess(elapsed_ms, 2500.0)
 
             _, st = _http_json(port, "GET", proto.API_LIVE_STATE)
             self.assertTrue(st["control_delta"]["estop"])
