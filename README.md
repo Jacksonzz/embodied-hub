@@ -3,6 +3,7 @@
 **Zero-dependency mission control cockpit, `<0.05 ms` non-blocking telemetry SDK, multimodal AI safety supervisor (OpenAI / Gemini Live / local vLLM & Ollama), and transparent VLA policy tap for embodied AI and robotics.**
 
 [![CI](https://github.com/Jacksonzz/embodied-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/Jacksonzz/embodied-hub/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/embodied-hub.svg)](https://pypi.org/project/embodied-hub/)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](pyproject.toml)
 [![Dependencies](https://img.shields.io/badge/Core_Dependencies-0_(stdlib_only)-10b981.svg)](pyproject.toml)

@@ -3,6 +3,7 @@
 **纯 Python 零强依赖的具身智能远程指挥舱、`<0.05 ms` 防阻塞遥测推流 SDK、多模态 AI 语音视觉安全监督大脑（支持 OpenAI / Gemini Live / 本地 vLLM & Ollama），以及零侵入透明 VLA 策略旁路嗅探器。**
 
 [![CI](https://github.com/Jacksonzz/embodied-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/Jacksonzz/embodied-hub/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/embodied-hub.svg)](https://pypi.org/project/embodied-hub/)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](pyproject.toml)
 [![Dependencies](https://img.shields.io/badge/核心依赖-0_(纯标准库)-10b981.svg)](pyproject.toml)
