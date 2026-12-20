@@ -902,14 +902,24 @@ class TestWlaMonitorTap(unittest.TestCase):
                 cw.close()
                 await cw.wait_closed()
 
-                # 确定性等待后台抄送线程与 LiveTelemetryClient 完成 3 路相机帧投递（避免 CI 负载抖动）
-                wait_deadline = time.monotonic() + 3.0
+                # 确定性等待后台抄送线程与 LiveTelemetryClient 完成 3 路相机帧及双向响应指标投递（避免 CI 负载抖动）
+                wait_deadline = time.monotonic() + 3.5
                 while time.monotonic() < wait_deadline:
                     if tap.telemetry is not None:
                         tap.telemetry.flush(timeout=0.5)
                     with hub.lock:
                         chs = {f["channel"] for f in hub.frames}
-                    if {"cam_high", "cam_left_wrist", "cam_right_wrist"}.issubset(chs):
+                        mkeys = {
+                            item["key"]
+                            for ev in hub.events
+                            if ev["kind"] == "metric"
+                            for item in ev["payload"].get("items", [])
+                        }
+                    if {"cam_high", "cam_left_wrist", "cam_right_wrist"}.issubset(chs) and {
+                        "obs_right_gripper",
+                        "wla_rtt_ms",
+                        "wla_chunk_steps",
+                    }.issubset(mkeys):
                         break
                     await asyncio.sleep(0.05)
             finally:
