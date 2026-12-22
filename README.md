@@ -13,6 +13,15 @@
 
 ---
 
+<p align="center">
+  <img src="docs/assets/bimanual_latte_pour.gif" alt="Embodied Hub live cockpit — 1:1 humanoid bimanual dexterous latte art physics simulation" width="100%" />
+</p>
+<p align="center">
+  <em>Live Mission Cockpit running 1:1 humanoid bimanual dexterous latte-art pouring (5-finger anthropomorphic left hand + parallel right gripper) in real-time MuJoCo physics — 3-camera HUD overlays, 6-metric telemetry sparklines, 7-stage progress bar, and &lt;5 ms E-STOP. (<a href="docs/assets/cockpit_bimanual_latte.jpg">Full 1440×900 high-res snapshot</a>)</em>
+</p>
+
+---
+
 ## Why Embodied Hub?
 
 Deploying Vision-Language-Action (VLA) models, MuJoCo simulations, or bimanual manipulation pipelines onto real robots exposes a painful engineering gap:

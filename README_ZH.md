@@ -13,6 +13,15 @@
 
 ---
 
+<p align="center">
+  <img src="docs/assets/bimanual_latte_pour.gif" alt="Embodied Hub 实时指挥舱 — 1:1 人形机器人异构双臂五指灵巧手咖啡拉花物理仿真" width="100%" />
+</p>
+<p align="center">
+  <em>实时指挥舱运行 1:1 人形机器人异构双臂拉花物理仿真（左腕五指灵巧手端杯 + 右腕平行夹爪注液）：三路实时视觉 HUD 叠加、6 项遥测趋势卡、7 阶段进度轨与 &lt;5 ms 本地急停。（<a href="docs/assets/cockpit_bimanual_latte.jpg">查看 1440×900 高清原图</a>）</em>
+</p>
+
+---
+
 ## 为什么做 Embodied Hub？
 
 把 VLA（视觉-语言-动作）模型、MuJoCo 仿真或双臂操作流水线部署到真实机器人上时，开发者常常面临四个工程痛点：
