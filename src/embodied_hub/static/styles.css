@@ -727,6 +727,16 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   color: var(--accent-emerald);
   border-color: rgba(16, 185, 129, 0.36);
 }
+.mission-status-pill[data-level="done"] {
+  background: var(--accent-cyan-soft);
+  color: var(--accent-cyan);
+  border-color: rgba(34, 211, 238, 0.36);
+}
+.mission-status-pill[data-level="stopped"] {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border-color: var(--border-strong);
+}
 .mission-status-pill[data-level="warn"] {
   background: var(--accent-amber-soft);
   color: var(--accent-amber);
@@ -1264,16 +1274,17 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
 }
 
 .metric-value {
-  font-size: 18px;
+  font-size: 16.5px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.15;
   letter-spacing: -0.02em;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .metric-unit {
@@ -1286,6 +1297,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .metric-expect {
   font-size: 9.5px;
   color: var(--text-muted);
+  text-align: right;
+  padding-left: 4px;
+  max-width: 58%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2002,10 +2016,48 @@ html[data-theme="light"] .rail-tab.is-active {
   display: flex;
   flex-direction: column;
   gap: 1px;
+  min-width: 0;
 }
 
 .readonly-banner-text strong { font-size: 11.5px; }
-.readonly-banner-text span { font-size: 10.5px; color: var(--text-secondary); }
+.readonly-banner-text span {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inline-unlock-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.inline-unlock-input {
+  width: 72px;
+  height: 25px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  outline: none;
+  transition: border-color 140ms var(--ease-ui), width 160ms var(--ease-ui);
+}
+
+.inline-unlock-input:focus {
+  border-color: var(--accent-cyan);
+  width: 88px;
+}
+
+.inline-unlock-input.is-error {
+  border-color: var(--accent-crimson);
+  box-shadow: 0 0 0 2px var(--accent-crimson-soft);
+}
 
 .skills-list {
   flex: 1 1 0;

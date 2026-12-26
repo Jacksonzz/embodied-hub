@@ -38,5 +38,5 @@ jobs:
       - name: Install optional vision & dev test dependencies
         run: pip install -e ".[dev]"
 
-      - name: Run full automated test suite (44 tests)
+      - name: Run full automated test suite
         run: python -B -X utf8 -m pytest -v --tb=short tests/

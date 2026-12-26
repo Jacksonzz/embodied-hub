@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-import os
 from pathlib import Path
 import queue
 import socket
@@ -175,6 +175,11 @@ class HubApplication:
 
     def read_static_asset(self, rel_path: str) -> tuple[bytes, str]:
         """白名单安全读取静态前端资源，彻底杜绝目录穿越与符号链接外链。"""
+        data, mime, _ = self.read_static_asset_with_meta(rel_path)
+        return data, mime
+
+    def read_static_asset_with_meta(self, rel_path: str) -> tuple[bytes, str, str]:
+        """白名单安全读取静态前端资源并生成内容指纹 ETag，避免浏览器强缓存旧前端。"""
         clean = unquote(rel_path).lstrip("/")
         if not clean:
             clean = "index.html"
@@ -188,10 +193,12 @@ class HubApplication:
             raise Problem(403, "不支持的静态文件类型")
         if not is_path_within(self.static_dir, target, directory=False):
             if clean == "index.html":
-                return _FALLBACK_INDEX_HTML, "text/html; charset=utf-8"
+                etag = f'"{hashlib.sha256(_FALLBACK_INDEX_HTML).hexdigest()[:16]}"'
+                return _FALLBACK_INDEX_HTML, "text/html; charset=utf-8", etag
             raise Problem(404, "静态资源不存在")
         data = safe_read_file(self.static_dir, target, 8 * 1024 * 1024)
-        return data, mime
+        etag = f'"{hashlib.sha256(data).hexdigest()[:16]}"'
+        return data, mime, etag
 
     def close_channel(self, channel: str) -> dict[str, Any]:
         """关闭指定视频通道并从活跃视频墙及叠加层中即时移除，唤醒旧 MJPEG 连接干净退出。"""
@@ -226,6 +233,12 @@ class HubHTTPServer(ThreadingHTTPServer):
         super().__init__(server_address, handler_cls)
         app.bind_actual_port(self.server_port)
 
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
     def server_close(self) -> None:
         try:
             self.app.shutdown()
@@ -246,16 +259,21 @@ class HubRequestHandler(BaseHTTPRequestHandler):
     def app(self) -> HubApplication:
         return self.server.app  # type: ignore[attr-defined]
 
-    def _send_security_headers(self, *, is_stream: bool = False) -> None:
+    def _send_security_headers(
+        self,
+        *,
+        is_stream: bool = False,
+        cache_control: str | None = None,
+    ) -> None:
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
         if is_stream:
-            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+            self.send_header("Cache-Control", cache_control or "no-store, no-cache, must-revalidate")
             self.send_header("Pragma", "no-cache")
             self.send_header("X-Accel-Buffering", "no")
         else:
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache_control or "no-store")
             self.send_header(
                 "Content-Security-Policy",
                 "default-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; "
@@ -295,28 +313,79 @@ class HubRequestHandler(BaseHTTPRequestHandler):
         mime: str,
         data: bytes,
         extra_headers: dict[str, str] | None = None,
+        *,
+        cache_control: str | None = None,
     ) -> None:
         unread = bool(getattr(self, "_has_unread_body", False))
         if unread:
             self.close_connection = True
-        self.send_response(status)
-        self.send_header("Content-Type", mime)
-        self.send_header("Content-Length", str(len(data)))
-        self._send_security_headers(is_stream=False)
+        custom_cc = cache_control
+        filtered_extra: list[tuple[str, str]] = []
         has_conn_hdr = False
         if extra_headers:
             for k, v in extra_headers.items():
-                if k.lower() == "connection":
+                lk = k.lower()
+                if lk == "cache-control":
+                    custom_cc = v
+                    continue
+                if lk == "connection":
                     has_conn_hdr = True
+                filtered_extra.append((k, v))
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(len(data)))
+            self._send_security_headers(is_stream=False, cache_control=custom_cc)
+            for k, v in filtered_extra:
                 self.send_header(k, v)
-        if self.close_connection and not has_conn_hdr:
-            self.send_header("Connection", "close")
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(data)
-        self.wfile.flush()
+            if self.close_connection and not has_conn_hdr:
+                self.send_header("Connection", "close")
+            self.end_headers()
+            if self.command != "HEAD" and data:
+                self.wfile.write(data)
+            self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError, OSError):
+            self.close_connection = True
+            return
         if unread:
             self._graceful_close_unread_body()
+
+    @staticmethod
+    def _etag_matches(if_none_match: str | None, etag: str) -> bool:
+        if not if_none_match:
+            return False
+        norm_target = etag.strip()
+        if norm_target.startswith("W/"):
+            norm_target = norm_target[2:].strip()
+        for part in if_none_match.split(","):
+            cand = part.strip()
+            if cand == "*":
+                return True
+            if cand.startswith("W/"):
+                cand = cand[2:].strip()
+            if cand == norm_target:
+                return True
+        return False
+
+    def _serve_static(self, rel_path: str) -> None:
+        data, mime, etag = self.app.read_static_asset_with_meta(rel_path)
+        if self._etag_matches(self.headers.get("If-None-Match"), etag):
+            try:
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                self._send_security_headers(is_stream=False, cache_control="no-cache")
+                self.end_headers()
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError, OSError):
+                self.close_connection = True
+            return
+        self._send_bytes(
+            200,
+            mime,
+            data,
+            extra_headers={"ETag": etag},
+            cache_control="no-cache",
+        )
 
     def _reply_json(self, data: Any, status: int = 200) -> None:
         raw = proto.json_dumps_bytes(data)
@@ -400,6 +469,8 @@ class HubRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self._send_security_headers(is_stream=True)
         self.end_headers()
+        if self.command == "HEAD":
+            return
 
         sent_count = 0
         last_seq = 0
@@ -456,7 +527,8 @@ class HubRequestHandler(BaseHTTPRequestHandler):
             self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         except OSError:
             pass
-        self.connection.settimeout(None)
+        # 写入超时保护：防半开死连接长期挂起线程与订阅队列（队列等待本身不依赖 socket 超时）
+        self.connection.settimeout(15.0)
         self.close_connection = True
 
         self.send_response(200)
@@ -464,6 +536,8 @@ class HubRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Connection", "close")
         self._send_security_headers(is_stream=True)
         self.end_headers()
+        if self.command == "HEAD":
+            return
 
         sub_q = self.app.state.subscribe()
         sent_count = 0
@@ -564,14 +638,12 @@ class HubRequestHandler(BaseHTTPRequestHandler):
         if path == proto.API_LEGACY_LOG_FILES:
             return self._reply_json({"files": sorted(self.app.state.legacy.list_log_files().keys())})
 
-        # 静态前端托管
+        # 静态前端托管（Cache-Control: no-cache + ETag，避免更新前端后被浏览器强缓存卡住旧界面）
         if path in ("/", "/index.html"):
-            data, mime = self.app.read_static_asset("index.html")
-            return self._send_bytes(200, mime, data)
+            return self._serve_static("index.html")
         if path.startswith("/static/"):
             rel = path[len("/static/"):]
-            data, mime = self.app.read_static_asset(rel)
-            return self._send_bytes(200, mime, data)
+            return self._serve_static(rel)
 
         raise Problem(404, f"未提供接口或资源: {path}")
 

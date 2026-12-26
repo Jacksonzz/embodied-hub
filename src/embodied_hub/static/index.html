@@ -322,7 +322,11 @@
                       <strong data-i18n="readonly_title">观摩只读模式</strong>
                       <span data-i18n="readonly_desc">解锁口令后即可调度技能、推摄像头与语音指挥。</span>
                     </div>
-                    <button type="button" class="btn-primary btn-xs" id="btn-skills-unlock" data-i18n="btn_unlock_now">口令解锁</button>
+                    <form class="inline-unlock-form" id="inline-unlock-form">
+                      <input type="password" id="inline-unlock-input" class="inline-unlock-input" data-i18n-placeholder="inline_token_placeholder" placeholder="口令…" autocomplete="off" aria-label="Quick operator token input">
+                      <button type="submit" class="btn-primary btn-xs" id="btn-inline-unlock" data-i18n="btn_unlock_now">口令解锁</button>
+                      <button type="button" class="btn-subtle btn-xs" id="btn-skills-unlock" data-i18n="btn_unlock_modal" data-i18n-title="btn_unlock_modal_title" title="打开解锁弹窗">弹窗</button>
+                    </form>
                   </div>
 
                   <div class="skills-list" id="skills-list">

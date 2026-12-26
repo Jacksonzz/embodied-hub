@@ -224,7 +224,19 @@ class SkillRegistry:
             choices = _extract_option_values(spec.get("options"))
             if not isinstance(raw_val, (str, int, float)) or isinstance(raw_val, bool):
                 raise Problem(400, f"参数 {name} 类型非法")
-            val_s = str(raw_val)
+            if isinstance(raw_val, float):
+                if not math.isfinite(raw_val):
+                    raise Problem(400, f"参数 {name} 非有限数值")
+                val_s = str(int(raw_val)) if raw_val.is_integer() else str(raw_val)
+            else:
+                val_s = str(raw_val).strip()
+            if val_s not in choices:
+                try:
+                    f_cand = float(val_s)
+                    if math.isfinite(f_cand) and f_cand.is_integer() and str(int(f_cand)) in choices:
+                        val_s = str(int(f_cand))
+                except ValueError:
+                    pass
             if val_s not in choices:
                 raise Problem(400, f"参数 {name}={val_s!r} 不在允许白名单 {choices} 内")
             return val_s
@@ -402,8 +414,8 @@ class SkillRegistry:
                 argv.extend([cli_flag, str(val)])
 
         env_overrides = dict(sk.get("env") or {})
-        if os.name == "nt" and env_overrides.get("MUJOCO_GL") == "egl":
-            # Windows 不支持 EGL，避免无故覆盖本地 OpenGL 后端
+        if not sys.platform.startswith("linux") and env_overrides.get("MUJOCO_GL") == "egl":
+            # Windows 与 macOS 均不支持 Linux EGL，避免覆盖本地 OpenGL 后端
             env_overrides.pop("MUJOCO_GL", None)
 
         return PreparedCommand(

@@ -461,6 +461,147 @@ class OpenAIProviderAndOssTestCase(unittest.TestCase):
         assert extra is not None
         self.assertTrue(extra.get("no_running_job"))
 
+    def test_static_etag_ttl_caches_head_streams_and_skill_select_norm(self) -> None:
+        """端到端回归：静态资源 no-cache+ETag/304、流接口 HEAD、黑匣子与评测 TTL 缓存、以及 select 数值归一。"""
+        from unittest import mock
+        from embodied_hub.skills import SkillRegistry
+        from embodied_hub.state import Problem
+
+        self.server = create_server(
+            bind="127.0.0.1",
+            port=0,
+            repo_root=self.tmpdir,
+            blackbox_dir=self.tmpdir / "bb_cache",
+            operator_token=self.op_token,
+        )
+        self._srv_thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.1}, daemon=True)
+        self._srv_thread.start()
+        port = self.server.server_port
+
+        # 1. 静态资源返回 Cache-Control: no-cache + ETag，带 If-None-Match 返回 304，且支持 HEAD
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5.0)
+        try:
+            conn.request("GET", "/static/app.js")
+            r1 = conn.getresponse()
+            body1 = r1.read()
+            self.assertEqual(r1.status, 200)
+            self.assertGreater(len(body1), 1000)
+            self.assertEqual((r1.getheader("Cache-Control") or "").lower(), "no-cache")
+            etag = r1.getheader("ETag")
+            self.assertTrue(etag and etag.startswith('"'))
+
+            conn.request("GET", "/static/app.js", headers={"If-None-Match": etag})
+            r2 = conn.getresponse()
+            body2 = r2.read()
+            self.assertEqual(r2.status, 304)
+            self.assertEqual(body2, b"")
+            self.assertEqual(r2.getheader("ETag"), etag)
+
+            conn.request("HEAD", "/")
+            r3 = conn.getresponse()
+            self.assertEqual(r3.status, 200)
+            self.assertEqual(r3.read(), b"")
+            self.assertTrue(r3.getheader("ETag"))
+
+            # 流接口支持 HEAD 快速探活而不阻塞
+            conn.request("HEAD", proto.API_LIVE_EVENTS_SSE)
+            r4 = conn.getresponse()
+            r4.read()
+            self.assertEqual(r4.status, 200)
+            self.assertIn("text/event-stream", (r4.getheader("Content-Type") or "").lower())
+        finally:
+            conn.close()
+
+        conn_mjpg = http.client.HTTPConnection("127.0.0.1", port, timeout=5.0)
+        try:
+            conn_mjpg.request("HEAD", f"{proto.API_LIVE_STREAM_MJPG}?channel=head")
+            r5 = conn_mjpg.getresponse()
+            r5.read()
+            self.assertEqual(r5.status, 200)
+            self.assertIn("multipart/x-mixed-replace", (r5.getheader("Content-Type") or "").lower())
+        finally:
+            conn_mjpg.close()
+
+        # 2. 黑匣子会话列表 TTL 缓存命中 + 落盘即刻失效防脏读 + 线程安全事件抓拍
+        st = self.server.app.state
+        st.start_or_update_session({"session_id": "sess_cache_1", "task_name": "Cache Test 1", "source": "unit"})
+        st.push_frame("head", make_placeholder_jpeg("head"))
+        ev = st.ingest_event(
+            {
+                "kind": "event",
+                "session_id": "sess_cache_1",
+                "payload": {"level": "warn", "title": "capture test", "capture_channel": "head"},
+            }
+        )
+        self.assertTrue(ev["ok"])
+        first_list = st.list_blackbox_sessions()
+        self.assertEqual(len(first_list), 1)
+        self.assertTrue(first_list[0]["active"])
+        self.assertIsNotNone(st._blackbox_list_cache)
+
+        # 写新会话会递增代数并即刻清空缓存，紧接着查询应立刻看见 2 条且 active 切换至新会话
+        st.start_or_update_session({"session_id": "sess_cache_2", "task_name": "Cache Test 2", "source": "unit"})
+        self.assertIsNone(st._blackbox_list_cache)
+        second_list = st.list_blackbox_sessions()
+        self.assertEqual({row["session_id"] for row in second_list}, {"sess_cache_1", "sess_cache_2"})
+        active_map = {row["session_id"]: row["active"] for row in second_list}
+        self.assertFalse(active_map["sess_cache_1"])
+        self.assertTrue(active_map["sess_cache_2"])
+
+        # 3. 离线评测扫描 TTL 缓存与 force=True 强制刷新
+        res_empty = st.legacy.scan_arena_runs()
+        self.assertEqual(res_empty["runs"], [])
+        art_dir = self.tmpdir / "artifacts" / "demo_run"
+        art_dir.mkdir(parents=True, exist_ok=True)
+        (art_dir / "judge_demo.json").write_text(
+            json.dumps({"seed": 7, "VERDICT": "PASS", "gates": {"lift_ge_100mm": True}}),
+            encoding="utf-8",
+        )
+        res_refreshed = st.legacy.scan_arena_runs(force=True)
+        self.assertEqual(len(res_refreshed["runs"]), 1)
+        # 缓存命中检查
+        res_cached = st.legacy.scan_arena_runs()
+        self.assertEqual(len(res_cached["runs"]), 1)
+
+        # 4. skills.py select 数值归一（int/float/str 兼容）与非 Linux 移除 MUJOCO_GL=egl
+        sk_cfg = self.tmpdir / "skills_test.json"
+        sk_cfg.write_text(
+            json.dumps(
+                {
+                    "skills": [
+                        {
+                            "id": "demo_select",
+                            "name": "Demo Select",
+                            "description": "Select normalization test",
+                            "category": "simulation",
+                            "enabled": True,
+                            "command_template": ["{python}", "-c", "print('ok')"],
+                            "env": {"MUJOCO_GL": "egl"},
+                            "params": [
+                                {
+                                    "name": "capacity",
+                                    "type": "select",
+                                    "cli_flag": "--cap",
+                                    "default": "335",
+                                    "options": ["240", "335"],
+                                }
+                            ],
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        reg = SkillRegistry(config_path=sk_cfg, repo_root=self.tmpdir)
+        for cand in (335, 335.0, " 335.0 ", "240"):
+            with mock.patch("embodied_hub.skills.sys.platform", "darwin"):
+                prep = reg.prepare_command("demo_select", {"capacity": cand}, monitor_url="http://127.0.0.1:8788")
+            self.assertIn(prep.clean_params["capacity"], ("240", "335"))
+            self.assertNotIn("MUJOCO_GL", prep.env_overrides)
+        for bad in (True, float("nan"), float("inf"), "999"):
+            with self.assertRaises(Problem):
+                reg.prepare_command("demo_select", {"capacity": bad}, monitor_url="http://127.0.0.1:8788")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -492,8 +492,12 @@ class LegacyEvidenceStore:
 
     def __init__(self, repo_root: Path) -> None:
         self.root = Path(repo_root).resolve()
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._arena_frames: dict[str, Path] | None = None
+        self._arena_cache: dict[str, Any] | None = None
+        self._arena_cache_mono: float = 0.0
+        self._arena_cache_ttl_s: float = 10.0
+        self._artifacts_mtime_ns: int = -1
         self._latte_parser: Callable[[str], dict[str, Any]] | None = None
         self._parser_loaded = False
 
@@ -595,8 +599,22 @@ class LegacyEvidenceStore:
             "frames": frames,
         }
 
-    def scan_arena_runs(self) -> dict[str, Any]:
+    def scan_arena_runs(self, *, force: bool = False) -> dict[str, Any]:
         with self._lock:
+            now_mono = time.monotonic()
+            art_dir = self.root / "artifacts"
+            try:
+                cur_mtime = art_dir.lstat().st_mtime_ns if art_dir.exists() else -1
+            except OSError:
+                cur_mtime = -1
+            if (
+                not force
+                and self._arena_cache is not None
+                and cur_mtime == self._artifacts_mtime_ns
+                and (now_mono - self._arena_cache_mono) < self._arena_cache_ttl_s
+            ):
+                return dict(self._arena_cache)
+
             runs: list[dict[str, Any]] = []
             accepted: dict[str, Path] = {}
             skipped = 0
@@ -610,18 +628,18 @@ class LegacyEvidenceStore:
                     skipped += 1
             runs.sort(key=lambda item: (item["seed"] or 0, item["id"]))
             self._arena_frames = accepted
-            return {"runs": runs, "gate_specs": LEGACY_GATES, "skipped": skipped}
+            payload = {"runs": runs, "gate_specs": LEGACY_GATES, "skipped": skipped}
+            self._arena_cache = payload
+            self._arena_cache_mono = now_mono
+            self._artifacts_mtime_ns = cur_mtime
+            return dict(payload)
 
     def read_arena_frame(self, rel_path: str) -> bytes:
         if not isinstance(rel_path, str) or not rel_path or ".." in rel_path or "\\" in rel_path:
             raise Problem(403, "仅允许读取已登记回放帧")
         with self._lock:
             if self._arena_frames is None:
-                self._lock.release()
-                try:
-                    self.scan_arena_runs()
-                finally:
-                    self._lock.acquire()
+                self.scan_arena_runs()
             target = (self._arena_frames or {}).get(rel_path)
         if target is None:
             raise Problem(403, "仅允许读取已登记回放帧")
@@ -676,6 +694,11 @@ class HubState:
         self.shutdown_event = threading.Event()
 
         self._lock = threading.RLock()
+        self._blackbox_cache_ttl_s: float = 4.0
+        self._blackbox_cache_gen: int = 0
+        self._blackbox_list_cache: list[dict[str, Any]] | None = None
+        self._blackbox_list_cache_mono: float = 0.0
+        self._blackbox_dir_mtime_ns: int = -1
         self._channels: dict[str, ChannelBuffer] = {}
         self._subscribers: set[queue.Queue[tuple[str, dict[str, Any]] | None]] = set()
         self._sub_lock = threading.Lock()
@@ -809,6 +832,8 @@ class HubState:
             "alert_count": self._alert_count,
         }
         _atomic_write_json(sdir / "session.json", doc)
+        self._blackbox_cache_gen += 1
+        self._blackbox_list_cache = None
 
     def _append_jsonl_unlocked(self, filename: str, record: dict[str, Any]) -> None:
         if not self._session:
@@ -965,7 +990,6 @@ class HubState:
                     meta=meta if isinstance(meta, dict) else None,
                 )
             session_copy = dict(self._session)
-            steps_copy = [dict(s) for s in self._steps]
 
         self.publish("state_patch", self.get_full_state())
         return {"ok": True, "session_id": sid, "session": session_copy}
@@ -1155,12 +1179,6 @@ class HubState:
                 updated.append(rec)
             if updated:
                 self._append_jsonl_unlocked("metrics.jsonl", {"ts": ts, "items": updated})
-            metrics_list = list(self._metrics.values())
-            hist_patch = {
-                u["key"]: list(self._metric_history.get(u["key"], []))[-1:]
-                for u in updated
-                if u["key"] in self._metric_history
-            }
 
         self.publish("state_patch", self.get_full_state())
         return {"ok": True, "session_id": sid, "kind": "metric", "count": len(updated)}
@@ -1206,7 +1224,6 @@ class HubState:
                 "status": status,
                 "detail": rec["detail"],
             })
-            steps_copy = [dict(s) for s in self._steps]
 
         self.publish("state_patch", self.get_full_state())
         return {"ok": True, "session_id": sid, "kind": "step", "step": dict(rec)}
@@ -1222,13 +1239,13 @@ class HubState:
         source = str(payload.get("source") or "telemetry")[:64]
         capture_channel = payload.get("capture_channel")
 
-        # 若要求自动抓拍通道当前帧，先无锁读取最新 JPEG 字节
+        # 若要求自动抓拍通道当前帧，通过线程安全接口读取最新 JPEG 字节
         captured_bytes: bytes | None = None
         captured_ch_name: str | None = None
         if isinstance(capture_channel, str) and capture_channel.strip():
             try:
                 captured_ch_name = validate_safe_id(capture_channel, "capture_channel", is_channel=True)
-                buf = self._channels.get(captured_ch_name)
+                buf = self.get_channel(captured_ch_name, create=False)
                 if buf is not None:
                     jpeg, _, _ = buf.latest()
                     if jpeg is not None:
@@ -1380,8 +1397,6 @@ class HubState:
                 self._active_alert["snapshot_id"] = snap["id"]
                 self._active_alert["snapshot_url"] = snap["url"]
                 self._persist_session_json_unlocked()
-            snaps_copy = list(self._snapshots[-50:])
-            alert_copy = dict(self._active_alert) if self._active_alert else None
 
         self.publish("state_patch", self.get_full_state())
         return {"ok": True, "session_id": sid, "kind": "image", "snapshot": snap}
@@ -1672,16 +1687,35 @@ class HubState:
             return data, "image/jpeg"
         raise Problem(415, "非有效图像快照")
 
-    def list_blackbox_sessions(self) -> list[dict[str, Any]]:
+    def list_blackbox_sessions(self, *, force: bool = False) -> list[dict[str, Any]]:
         if not is_regular_safe(self.blackbox_dir, directory=True):
             return []
+        active_sid = self.get_active_session_id()
+        now_mono = time.monotonic()
+        try:
+            cur_mtime = self.blackbox_dir.lstat().st_mtime_ns
+        except OSError:
+            cur_mtime = -1
+
+        with self._lock:
+            if (
+                not force
+                and self._blackbox_list_cache is not None
+                and cur_mtime == self._blackbox_dir_mtime_ns
+                and (now_mono - self._blackbox_list_cache_mono) < self._blackbox_cache_ttl_s
+            ):
+                return [
+                    {**row, "active": row.get("session_id") == active_sid}
+                    for row in self._blackbox_list_cache
+                ]
+            scan_gen = self._blackbox_cache_gen
+
         sessions: list[dict[str, Any]] = []
         try:
             with os.scandir(self.blackbox_dir) as entries:
                 items = list(entries)
         except OSError:
             return []
-        active_sid = self.get_active_session_id()
         for item in items:
             if not _SAFE_ID_RE.fullmatch(item.name) or ".." in item.name:
                 continue
@@ -1718,6 +1752,11 @@ class HubState:
                 "channels": doc.get("channels", []),
             })
         sessions.sort(key=lambda s: (s.get("started_at") or "", s.get("session_id") or ""), reverse=True)
+        with self._lock:
+            if self._blackbox_cache_gen == scan_gen:
+                self._blackbox_list_cache = [dict(row) for row in sessions]
+                self._blackbox_list_cache_mono = now_mono
+                self._blackbox_dir_mtime_ns = cur_mtime
         return sessions
 
     def get_blackbox_session(self, session_id: str) -> dict[str, Any]:

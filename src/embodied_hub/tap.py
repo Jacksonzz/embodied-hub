@@ -183,15 +183,31 @@ def _reshape_list(flat: list[Any], shape: tuple[int, ...]) -> Any:
 
 
 def _decode_numpy_hook(obj: dict[Any, Any], *, use_numpy: bool = True) -> Any:
-    """安全还原 msgpack_numpy 编码的 __ndarray__ / __npgeneric__ 字典。"""
-    is_array = b"__ndarray__" in obj or "__ndarray__" in obj
-    is_scalar = b"__npgeneric__" in obj or "__npgeneric__" in obj
-    if not is_array and not is_scalar:
-        return obj
-    if is_array and is_scalar:
-        raise MsgpackDecodeError("歧义的 NumPy msgpack 字典")
+    """安全还原 OpenPI（__ndarray__/__npgeneric__）与 PyPI msgpack-numpy（nd/type/data）字典。"""
+    is_openpi_array = b"__ndarray__" in obj or "__ndarray__" in obj
+    is_openpi_scalar = b"__npgeneric__" in obj or "__npgeneric__" in obj
+    has_py_nd = (
+        (b"nd" in obj and (b"type" in obj or "type" in obj) and (b"data" in obj or "data" in obj))
+        or ("nd" in obj and ("type" in obj or b"type" in obj) and ("data" in obj or b"data" in obj))
+    )
 
-    raw_dtype = obj.get(b"dtype", obj.get("dtype"))
+    if is_openpi_array or is_openpi_scalar:
+        if is_openpi_array and is_openpi_scalar:
+            raise MsgpackDecodeError("歧义的 NumPy msgpack 字典")
+        is_scalar = is_openpi_scalar
+        raw_dtype = obj.get(b"dtype", obj.get("dtype"))
+    elif has_py_nd:
+        nd_flag = obj.get(b"nd", obj.get("nd"))
+        if type(nd_flag) is not bool:
+            return obj
+        raw_kind = obj.get(b"kind", obj.get("kind", b""))
+        if raw_kind not in (b"", "", None):
+            raise MsgpackDecodeError(f"拒绝不安全的 msgpack-numpy kind: {raw_kind!r}")
+        is_scalar = nd_flag is False
+        raw_dtype = obj.get(b"type", obj.get("type"))
+    else:
+        return obj
+
     if isinstance(raw_dtype, bytes):
         dtype_name = raw_dtype.decode("ascii", errors="strict")
     elif isinstance(raw_dtype, str):
@@ -212,9 +228,11 @@ def _decode_numpy_hook(obj: dict[Any, Any], *, use_numpy: bool = True) -> Any:
         if dt.kind not in "biuf" or dt.hasobject:
             raise MsgpackDecodeError(f"拒绝不安全的 NumPy dtype: {dt}")
         if is_scalar:
-            if type(data) not in (bool, int, float):
-                raise MsgpackDecodeError("无效的 NumPy 标量值")
-            return dt.type(data)
+            if type(data) in (bool, int, float):
+                return dt.type(data)
+            if isinstance(data, (bytes, bytearray, memoryview)) and len(data) == dt.itemsize:
+                return _np.frombuffer(bytes(data), dtype=dt)[0]
+            raise MsgpackDecodeError("无效的 NumPy 标量值")
         shape = obj.get(b"shape", obj.get("shape"))
         if (
             not isinstance(shape, (list, tuple))
@@ -231,10 +249,13 @@ def _decode_numpy_hook(obj: dict[Any, Any], *, use_numpy: bool = True) -> Any:
     # 纯 Python 回退路径（无需安装 numpy）
     if dtype_name not in _PURE_DTYPE_SPECS:
         raise MsgpackDecodeError(f"不支持或禁止的 dtype: {dtype_name!r}")
+    fmt_unit, itemsize = _PURE_DTYPE_SPECS[dtype_name]
     if is_scalar:
-        if type(data) not in (bool, int, float):
-            raise MsgpackDecodeError("无效的 NumPy 标量值")
-        return data
+        if type(data) in (bool, int, float):
+            return data
+        if isinstance(data, (bytes, bytearray, memoryview)) and len(data) == itemsize:
+            return struct.unpack(fmt_unit, bytes(data))[0]
+        raise MsgpackDecodeError("无效的 NumPy 标量值")
     shape = obj.get(b"shape", obj.get("shape"))
     if (
         not isinstance(shape, (list, tuple))
@@ -243,7 +264,6 @@ def _decode_numpy_hook(obj: dict[Any, Any], *, use_numpy: bool = True) -> Any:
         or not isinstance(data, (bytes, bytearray, memoryview))
     ):
         raise MsgpackDecodeError("无效的 ndarray shape 或 data")
-    _, itemsize = _PURE_DTYPE_SPECS[dtype_name]
     expected = math.prod(shape) * itemsize
     if expected != len(data):
         raise MsgpackDecodeError(f"ndarray 缓冲区长度不匹配: 期望 {expected}, 实际 {len(data)}")

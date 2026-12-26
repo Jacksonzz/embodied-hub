@@ -320,7 +320,19 @@
     renderControlDelta(false);
   }
 
+  function pauseBackgroundVideos() {
+    document.querySelectorAll("video").forEach((el) => {
+      try {
+        if (!el.paused) el.pause();
+      } catch (_) {}
+    });
+  }
+
   function switchView(viewName) {
+    const prevView = app.activeView;
+    if (prevView !== viewName && prevView !== "live") {
+      pauseBackgroundVideos();
+    }
     app.activeView = viewName;
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       const active = btn.dataset.view === viewName;
@@ -1097,13 +1109,17 @@
   }
 
   function renderMissionHeader(session, sessionId, channels, steps, snapshots, events, activeAlert) {
-    const taskName = session?.task_name || session?.title || (channels.length ? "实时遥测会话" : "等待任务会话接入");
-    const source = session?.source || (channels.length ? "LIVE STREAM" : "无信号源");
+    const taskName = session?.task_name || session?.title || (channels.length ? "实时遥测会话" : tr("mission_waiting", "Waiting for mission session"));
+    const source = session?.source || (channels.length ? "LIVE STREAM" : tr("source_none", "No source"));
     const alertLevel = (activeAlert?.level || "").toLowerCase();
     const schedEstop = Boolean(app.scheduler?.estop_active);
+    const sessionStatus = String(session?.status || "").toLowerCase();
+    const hasRunningJob = Boolean(app.scheduler?.running_job);
+    const hasActiveChannel = channels.some((c) => c && c.active);
+    const hasRunningStep = steps.some((s) => s.status === "running");
 
     let statusLevel = "idle";
-    let statusLabel = "待机中";
+    let statusLabel = tr("status_idle", "Idle");
     if (alertLevel === "estop" || schedEstop) {
       statusLevel = "estop";
       statusLabel = "已急停";
@@ -1113,12 +1129,18 @@
     } else if (alertLevel === "warn") {
       statusLevel = "warn";
       statusLabel = "注意警告";
-    } else if (channels.length > 0 || app.scheduler?.running_job || steps.some((s) => s.status === "running")) {
+    } else if (!hasRunningJob && (sessionStatus === "stopped" || sessionStatus === "aborted" || sessionStatus === "cancelled")) {
+      statusLevel = "stopped";
+      statusLabel = tr("status_stopped", "Stopped");
+    } else if (!hasRunningJob && (sessionStatus === "completed" || sessionStatus === "done" || sessionStatus === "finished")) {
+      statusLevel = "done";
+      statusLabel = tr("status_archived", "Archived");
+    } else if (hasRunningJob || hasActiveChannel || hasRunningStep) {
       statusLevel = "live";
-      statusLabel = "实时运行中";
-    } else if (session) {
-      statusLevel = "live";
-      statusLabel = "会话已接入";
+      statusLabel = tr("status_live", "Live");
+    } else if (channels.length > 0 || session) {
+      statusLevel = "stopped";
+      statusLabel = tr("status_archived", "Archived");
     }
 
     $("mission-status-pill").dataset.level = statusLevel;
@@ -3188,13 +3210,16 @@
     app.sse = es;
 
     es.onopen = () => {
+      if (app.sse !== es) return;
       const isReconnect = app.sseEverConnected;
       app.sseEverConnected = true;
       app.sseConnected = true;
       app.sseRetryDelay = 1200;
       setLinkState("online", "实时同步", "SSE");
       if (isReconnect) {
+        fetchHealth();
         fetchLiveState();
+        loadSkills();
         reconnectAllVideoTiles("sse_reopen", { force: true });
       }
     };
@@ -3257,15 +3282,49 @@
     });
 
     es.onerror = () => {
+      if (app.sse !== es) return;
       app.sseConnected = false;
       try { es.close(); } catch (_) {}
       app.sse = null;
-      setLinkState("connecting", "SSE 重连中", `${Math.round(app.sseRetryDelay / 1000)}s`);
+      if (app.sseReconnectTimer) {
+        window.clearTimeout(app.sseReconnectTimer);
+        app.sseReconnectTimer = null;
+      }
+      const jitter = Math.floor(Math.random() * 400);
+      const waitMs = Math.min(app.sseRetryDelay, 10000) + jitter;
+      setLinkState("connecting", "SSE 重连中", `${Math.max(1, Math.round(waitMs / 1000))}s`);
       app.sseReconnectTimer = window.setTimeout(() => {
-        app.sseRetryDelay = Math.min(app.sseRetryDelay * 1.6, 8000);
+        app.sseReconnectTimer = null;
+        app.sseRetryDelay = Math.min(Math.round(app.sseRetryDelay * 1.6), 10000);
         connectSse();
-      }, app.sseRetryDelay);
+      }, waitMs);
     };
+  }
+
+  async function performUnlock(token, opts = {}) {
+    const clean = String(token || "").trim();
+    if (!clean) {
+      return { ok: false, error: tr("token_placeholder", "Enter operator token…") };
+    }
+    try {
+      await apiFetch("/api/control/unlock", { method: "POST", body: { token: clean } });
+      app.operatorToken = clean;
+      app.unlocked = true;
+      try { sessionStorage.setItem(STORAGE_TOKEN, clean); } catch (_) {}
+      const inlineInput = $("inline-unlock-input");
+      if (inlineInput) {
+        inlineInput.value = "";
+        inlineInput.classList.remove("is-error");
+      }
+      if (opts.fromModal) {
+        closeModal("modal-unlock");
+      }
+      updateLockUi();
+      showToast("操控模式已解锁：可调度技能、推本机摄像头及使用双向语音", "ok");
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message || "口令校验未通过 (403)" };
+    }
   }
 
   // ==========================================================================
@@ -3317,7 +3376,16 @@
     };
     window.addEventListener("beforeunload", handlePageUnload);
     window.addEventListener("pagehide", handlePageUnload);
+    window.addEventListener("online", () => {
+      if (!app.sseConnected) {
+        app.sseRetryDelay = 1200;
+        connectSse();
+      }
+    });
     document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        pauseBackgroundVideos();
+      }
       // 切到其他标签页时主动保持语音通话 AudioContext 活跃，切回前台时自愈视频流
       if (app.voice.micMode !== "off" || app.brain?.running) {
         if (app.voice.playCtx && app.voice.playCtx.state === "suspended") {
@@ -3356,7 +3424,33 @@
         openUnlock();
       }
     });
-    $("btn-skills-unlock").addEventListener("click", openUnlock);
+    const btnSkillsUnlock = $("btn-skills-unlock");
+    if (btnSkillsUnlock) btnSkillsUnlock.addEventListener("click", openUnlock);
+
+    const inlineUnlockForm = $("inline-unlock-form");
+    const inlineUnlockInput = $("inline-unlock-input");
+    if (inlineUnlockInput) {
+      inlineUnlockInput.addEventListener("input", () => inlineUnlockInput.classList.remove("is-error"));
+    }
+    if (inlineUnlockForm && inlineUnlockInput) {
+      inlineUnlockForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = $("btn-inline-unlock");
+        if (btn) btn.disabled = true;
+        try {
+          const res = await performUnlock(inlineUnlockInput.value, { fromModal: false });
+          if (!res.ok) {
+            inlineUnlockInput.classList.add("is-error");
+            inlineUnlockInput.focus();
+            inlineUnlockInput.select();
+            showToast(res.error || "口令校验未通过 (403)", "error");
+          }
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
     $("btn-standby-unlock").addEventListener("click", () => {
       switchRailTab("command");
       if (app.operatorAuthEnabled && !app.unlocked) openUnlock();
@@ -3365,21 +3459,18 @@
 
     $("unlock-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const token = $("unlock-token-input").value.trim();
       const errBox = $("unlock-error");
+      const submitBtn = $("btn-unlock-submit");
       errBox.hidden = true;
-      if (!token) return;
+      if (submitBtn) submitBtn.disabled = true;
       try {
-        await apiFetch("/api/control/unlock", { method: "POST", body: { token } });
-        app.operatorToken = token;
-        app.unlocked = true;
-        try { sessionStorage.setItem(STORAGE_TOKEN, token); } catch (_) {}
-        closeModal("modal-unlock");
-        updateLockUi();
-        showToast("操控模式已解锁：可调度技能、推本机摄像头及使用双向语音", "ok");
-      } catch (err) {
-        errBox.hidden = false;
-        errBox.textContent = err.message || "口令校验未通过 (403)";
+        const res = await performUnlock($("unlock-token-input").value, { fromModal: true });
+        if (!res.ok) {
+          errBox.hidden = false;
+          errBox.textContent = res.error || "口令校验未通过 (403)";
+        }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
 
